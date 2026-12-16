@@ -28,6 +28,7 @@ export interface DisplayDevice {
     orientation: string;
     pairing_status: 'pending' | 'linked';
     settings: any | null; // For Setup Screens (timezone, cache, reload commands)
+    sort_order?: number | null; // Orden en el panel (Pantallas)
     last_seen: string | null;
     created_at: string;
     updated_at: string;
@@ -97,6 +98,15 @@ export interface UniversalElement {
     alignment?: ElementAlignment;
     margin?: ElementMargin;
     metadata?: any;            // Para configuración de Apps y Widgets
+    validFrom?: string;        // "AAAA-MM-DD": se muestra desde ese día (inclusive)
+    validUntil?: string;       // "AAAA-MM-DD": se deja de mostrar después de ese día
+    showDays?: number[];       // Días de la semana (0 = domingo); vacío = todos
+    showFrom?: string;         // "HH:MM": se muestra desde esa hora
+    showTo?: string;           // "HH:MM": hasta esa hora (no incluida; puede cruzar la medianoche)
+    weather?: {                // Solo con este clima en esa ciudad (ver lib/itemRules.ts)
+        when: 'rain' | 'cold' | 'heat';
+        place: { name: string; lat: number; lon: number };
+    };
     
     // Configuraciones específicas
     mute?: boolean;            // Para video
@@ -187,6 +197,14 @@ export interface DisplayAssignment {
     start_time: string | null;
     end_time: string | null;
     created_at: string;
+    // Pantallas sincronizadas: Espejo ('mirror'), Olas ('wave', atrasada sync_offset_s)
+    // o Mosaico ('wall': su pedazo wall_index de un mosaico wall_cols × wall_rows).
+    sync_mode?: 'mirror' | 'wave' | 'wall' | null;
+    sync_offset_s?: number | null;
+    wall_cols?: number | null;
+    wall_rows?: number | null;
+    wall_index?: number | null;
+    wall_fit?: 'cover' | 'contain' | null;
     
     // Relations
     campaign?: DisplayCampaign;

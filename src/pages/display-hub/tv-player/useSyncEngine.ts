@@ -5,6 +5,10 @@ import { useCacheManager } from './useCacheManager';
 import { findActiveScheduleEvent, pickActiveAssignment } from '@/lib/displaySchedule';
 import { getOrCreateCommandSecret, openSignedCommand, registerCommandSecret } from '@/lib/displayCommands';
 import { callTvBridge, hasTvBridgeMethod } from '@/lib/tvBridge';
+import { SCREENSHOT_REQUEST_EVENT } from '@/lib/tvScreenshot';
+import { ALERT_REFRESH_EVENT } from '@/lib/urgentAlerts';
+import { SCREEN_QR_REFRESH_EVENT } from '@/lib/qr';
+import { collectAssignmentMediaUrls, mediaItemUrls, orderMediaUrls } from '@/lib/displayMediaUrls';
 
 type PlayerStatus = 'loading' | 'playing' | 'offline_playing' | 'no_content' | 'error';
 
@@ -21,6 +25,19 @@ const SCHEDULE_TICK_MS = 30 * 1000;
 // Cada cuánto la TV vuelve a registrar su clave de comandos.
 const COMMAND_SECRET_RETRY_MS = 5 * 60 * 1000;
 
+// Cuánto se espera a que baje el contenido nuevo antes de mostrarlo. En el
+// primer arranque no hay nada en pantalla y conviene esperar más; con algo ya
+// reproduciéndose, un cambio desde el panel tiene que verse enseguida.
+const PRELOAD_WAIT_FIRST_MS = 45 * 1000;
+const PRELOAD_WAIT_UPDATE_MS = 10 * 1000;
+
+// Cada cuánto se le vuelve a pasar la lista a la caché de la app TV (reintenta
+// lo que no se pudo bajar, por ejemplo por un corte de internet).
+const MEDIA_CACHE_RESYNC_MS = 5 * 60 * 1000;
+
+// App TV 2.3+: guarda videos e imágenes en el equipo (MediaCache.kt).
+const hasNativeMediaCache = () => hasTvBridgeMethod('cacheMedia');
+
 // Agrupa ráfagas de cambios (ej.: guardar una playlist toca varias filas) en una sola consulta.
 const REFETCH_DEBOUNCE_MS = 1500;
 
@@ -28,6 +45,29 @@ const REFETCH_DEBOUNCE_MS = 1500;
 // last_seen/telemetría cada minuto y no debe disparar una recarga.
 const deviceConfigSignature = (d: Record<string, unknown> | null | undefined) =>
     JSON.stringify([d?.pairing_status, d?.group_id, d?.commerce_id, d?.scale, d?.orientation, d?.name]);
+
+export interface SyncState {
+    mode: 'mirror' | 'wave' | 'wall';
+    offsetS: number;
+    wall: { cols: number; rows: number; index: number; fit: 'cover' | 'contain' } | null;
+}
+
+// Modo de sincronización de la asignación (null = cada pantalla a su ritmo).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function readSync(assignment: any): SyncState | null {
+    const mode = assignment?.sync_mode;
+    if (mode !== 'mirror' && mode !== 'wave' && mode !== 'wall') return null;
+    if (mode === 'wall') {
+        const cols = Number(assignment.wall_cols) || 0;
+        const rows = Number(assignment.wall_rows) || 0;
+        const index = Number(assignment.wall_index);
+        const valid = cols >= 1 && rows >= 1 && Number.isInteger(index) && index >= 0 && index < cols * rows;
+        // Sin datos de mosaico válidos se muestra completa, en espejo.
+        const fit = assignment.wall_fit === 'contain' ? 'contain' : 'cover';
+        return { mode: valid ? 'wall' : 'mirror', offsetS: 0, wall: valid ? { cols, rows, index, fit } : null };
+    }
+    return { mode, offsetS: mode === 'wave' ? Number(assignment.sync_offset_s) || 0 : 0, wall: null };
+}
 
 export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: () => void) {
     const [items, setItems] = useState<CampaignItem[]>([]);
@@ -37,6 +77,10 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
     const [deviceCommerceId, setDeviceCommerceId] = useState<string>('');
     const [deviceUuid, setDeviceUuid] = useState<string>('');
     const [deviceGroupId, setDeviceGroupId] = useState<string>('');
+    // La pantalla tiene algo asignado (aunque ahora no toque mostrar nada, por ejemplo
+    // fuera del horario de la programación). Sin asignación se muestra el cartel de
+    // "Pantalla vinculada"; con asignación y nada para ahora, la pantalla queda en negro.
+    const [hasAssignment, setHasAssignment] = useState(false);
 
     const { preloadAssets, preloadProgress } = useCacheManager();
 
@@ -57,7 +101,14 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
     const activeContentKeyRef = useRef<string | null>(null);
     const [contentKey, setContentKey] = useState<string | null>(null);
     const [shuffle, setShuffle] = useState(false);
+    // Pantallas sincronizadas: 'mirror' (Espejo), 'wave' (Olas, con su atraso) o
+    // 'wall' (Mosaico: esta pantalla muestra su pedazo de la imagen).
+    const [sync, setSync] = useState<SyncState | null>(null);
     const offlineRef = useRef(false);
+    // Ya hay contenido en pantalla (los cambios siguientes no esperan tanto la descarga).
+    const hasShownContentRef = useRef(false);
+    // Última lista de archivos pasada a la caché de la app TV.
+    const mediaUrlsRef = useRef<string[]>([]);
 
     // Arma la playlist de lo que toca mostrar ahora según la asignación y la publica.
     const applyAssignment = async (assignment: any, isStale: () => boolean) => {
@@ -120,15 +171,29 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
         }
 
         if (compiledItems.length === 0) {
+            setHasAssignment(!!assignment);
             setStatus('no_content');
             return;
+        }
+
+        // App TV: guardar en el equipo todo lo que puede mostrar esta asignación
+        // (todas las franjas), empezando por lo que se ve ahora.
+        if (hasNativeMediaCache()) {
+            mediaUrlsRef.current = orderMediaUrls(compiledItems.flatMap(mediaItemUrls), collectAssignmentMediaUrls(assignment));
+            callTvBridge('cacheMedia', JSON.stringify(mediaUrlsRef.current));
         }
 
         const newItemsString = JSON.stringify(compiledItems);
         const oldItemsString = localStorage.getItem(cacheKey(deviceCode!));
         
         if (oldItemsString !== newItemsString) {
-            if (!offlineRef.current) await preloadAssets(compiledItems);
+            if (!offlineRef.current) {
+                // Con la caché de la app TV los videos los baja la app: acá solo imágenes.
+                const toPreload = hasNativeMediaCache()
+                    ? compiledItems.filter((item: any) => item.type !== 'video')
+                    : compiledItems;
+                await preloadAssets(toPreload, hasShownContentRef.current ? PRELOAD_WAIT_UPDATE_MS : PRELOAD_WAIT_FIRST_MS);
+            }
             if (isStale()) return;
             try {
                 localStorage.setItem(cacheKey(deviceCode!), newItemsString);
@@ -140,8 +205,11 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
         // Siempre actualizar el estado de items en React para aplicar cambios de transición y duración
         setContentKey(contentKey);
         setShuffle(playlistShuffle);
+        const next = readSync(assignment);
+        setSync(prev => (prev && next && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
         setItems(compiledItems);
         setStatus(offlineRef.current ? 'offline_playing' : 'playing');
+        hasShownContentRef.current = true;
     };
 
     const fetchCampaign = async () => {
@@ -169,6 +237,7 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
             if (device.commerce_id) setDeviceCommerceId(device.commerce_id);
 
             if (device.pairing_status !== 'linked') {
+                setHasAssignment(false);
                 setStatus('no_content');
                 return;
             }
@@ -247,6 +316,7 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
                     if (parsedItems.length > 0) {
                         setItems(parsedItems);
                         setStatus('offline_playing');
+                        hasShownContentRef.current = true;
                         return;
                     }
                 } catch (e) { /* caché inválida */ }
@@ -285,6 +355,21 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
                 // Pedidos inofensivos (solo vuelven a consultar el contenido): se aceptan sin firma.
                 if (raw?.action === 'sync' || raw?.action === 'rotate_screen') {
                     scheduleFetch();
+                    return;
+                }
+                // Pedido de foto de la pantalla (solo lee lo que se ve): también sin firma.
+                if (raw?.action === 'screenshot') {
+                    window.dispatchEvent(new Event(SCREENSHOT_REQUEST_EVENT));
+                    return;
+                }
+                // Aviso urgente nuevo o quitado: la TV vuelve a consultarlo al servidor.
+                if (raw?.action === 'alert') {
+                    window.dispatchEvent(new Event(ALERT_REFRESH_EVENT));
+                    return;
+                }
+                // QR fijo cambiado en el panel: lo vuelve a leer.
+                if (raw?.action === 'qr') {
+                    window.dispatchEvent(new Event(SCREEN_QR_REFRESH_EVENT));
                     return;
                 }
 
@@ -377,6 +462,17 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
         return () => clearInterval(interval);
     }, [deviceCode]);
 
+    // Reintento periódico de la caché de la app TV (lo que no bajó por falta de red).
+    useEffect(() => {
+        if (!deviceCode) return;
+        const interval = setInterval(() => {
+            if (hasNativeMediaCache() && mediaUrlsRef.current.length > 0) {
+                callTvBridge('cacheMedia', JSON.stringify(mediaUrlsRef.current));
+            }
+        }, MEDIA_CACHE_RESYNC_MS);
+        return () => clearInterval(interval);
+    }, [deviceCode]);
+
     // Cambio de franja horaria: se evalúa localmente (también sin internet) en vez de
     // esperar a la próxima consulta al servidor, que puede tardar hasta 10 minutos.
     useEffect(() => {
@@ -443,6 +539,8 @@ export function useSyncEngine(deviceCode: string | undefined, forceHeartbeat: ()
         preloadProgress,
         fetchCampaign,
         contentKey,
-        shuffle
+        shuffle,
+        sync,
+        hasAssignment
     };
 }

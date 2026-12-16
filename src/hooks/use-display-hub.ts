@@ -391,28 +391,60 @@ export const useUpdateDisplayDevice = () => {
     });
 };
 
+export type SyncMode = 'mirror' | 'wave' | 'wall';
+// Mosaico: forma (columnas × filas), lugar de esta pantalla (0 = arriba a la izquierda)
+// y cómo entra la imagen ('cover' llena y recorta, 'contain' completa con franjas).
+export type WallFit = 'cover' | 'contain';
+export interface WallSpot { cols: number; rows: number; index: number; fit?: WallFit }
+
 export const useAssignContentToDevice = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: async ({ deviceId, campaignId, mediaId, scheduleId, startTime, endTime }: { deviceId: string; campaignId?: string | null; mediaId?: string | null; scheduleId?: string | null; startTime?: string | null; endTime?: string | null }) => {
+        mutationFn: async ({ deviceId, campaignId, mediaId, scheduleId, startTime, endTime, syncMode, syncOffsetS, wall }: { deviceId: string; campaignId?: string | null; mediaId?: string | null; scheduleId?: string | null; startTime?: string | null; endTime?: string | null; syncMode?: SyncMode | null; syncOffsetS?: number; wall?: WallSpot | null }) => {
             await supabase.from("display_assignments").delete().eq("device_id", deviceId);
 
-            const { data, error } = await supabase
+            const base = {
+                device_id: deviceId,
+                campaign_id: campaignId || null,
+                media_id: mediaId || null,
+                schedule_id: scheduleId || null,
+                start_time: startTime || null,
+                end_time: endTime || null
+            };
+            const insert = (row: Record<string, unknown>) => supabase
                 .from("display_assignments")
-                .insert({
-                    device_id: deviceId,
-                    campaign_id: campaignId || null,
-                    media_id: mediaId || null,
-                    schedule_id: scheduleId || null,
-                    start_time: startTime || null,
-                    end_time: endTime || null
-                })
+                .insert(row)
                 .select()
                 .single();
 
+            // Espejo / Olas (ver la migración display_sync_modes).
+            const syncFields: Record<string, unknown> = syncMode
+                ? { sync_mode: syncMode, sync_offset_s: Math.max(0, Math.round(syncOffsetS || 0)) }
+                : {};
+            if (syncMode === 'wall' && wall) {
+                Object.assign(syncFields, { wall_cols: wall.cols, wall_rows: wall.rows, wall_index: wall.index });
+                // Solo si no es el de siempre: así anda aunque falte la columna wall_fit.
+                if (wall.fit === 'contain') syncFields.wall_fit = 'contain';
+            }
+            let { data, error } = syncMode ? await insert({ ...base, ...syncFields }) : await insert(base);
+            // Falta la columna wall_fit (migración display_wall_fit): se manda el mosaico igual, recortando.
+            let fitSkipped = false;
+            if (error && 'wall_fit' in syncFields && /wall_fit/i.test(error.message || '')) {
+                const { wall_fit: _omit, ...rest } = syncFields;
+                void _omit;
+                ({ data, error } = await insert({ ...base, ...rest }));
+                fitSkipped = !error;
+            }
+            // Si la base todavía no tiene esas columnas (o el modo), se manda igual sin sincronizar.
+            let syncSkipped = false;
+            if (error && syncMode && /sync_mode|sync_offset_s|wall_|column|check constraint/i.test(error.message || '')) {
+                ({ data, error } = await insert(base));
+                syncSkipped = !error;
+            }
+
             if (error) throw error;
-            return data as DisplayAssignment;
+            return { ...(data as DisplayAssignment), syncSkipped, fitSkipped };
         },
         onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: ["display_device", variables.deviceId] });
@@ -552,52 +584,6 @@ export const useDeleteSchedule = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["display_schedules"] });
-        }
-    });
-};
-
-export const useUpdateSchedule = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: async ({ id, updates, newEvents }: { id: string; updates: any, newEvents?: any[] }) => {
-            let data = null;
-            if (updates && Object.keys(updates).length > 0) {
-                const result = await supabase
-                    .from("display_schedules")
-                    .update(updates)
-                    .eq("id", id)
-                    .select()
-                    .single();
-                if (result.error) throw result.error;
-                data = result.data;
-            } else {
-                // Si no hay updates al schedule, solo devolvemos los datos basicos que necesitamos
-                const result = await supabase.from("display_schedules").select("*").eq("id", id).single();
-                if (result.error) throw result.error;
-                data = result.data;
-            }
-            
-            // Si mandamos nuevos eventos, borramos los viejos y ponemos los nuevos (simplificación de edición)
-            if (newEvents) {
-                await supabase.from("display_schedule_events").delete().eq("schedule_id", id);
-                if (newEvents.length > 0) {
-                    const eventsToInsert = newEvents.map(ev => ({
-                        schedule_id: id,
-                        media_id: ev.mediaId || null,
-                        campaign_id: ev.campaignId || null,
-                        start_time: ev.startTime,
-                        end_time: ev.endTime,
-                        days_of_week: ev.daysOfWeek,
-                    }));
-                    await supabase.from("display_schedule_events").insert(eventsToInsert);
-                }
-            }
-            
-            return data;
-        },
-        onSuccess: (data) => {
-            queryClient.invalidateQueries({ queryKey: ["display_schedules", data.commerce_id] });
-            queryClient.invalidateQueries({ queryKey: ["display_devices"] }); // Schedules might be assigned to devices
         }
     });
 };

@@ -26,6 +26,7 @@ import DemoUpload from "./pages/DemoUpload";
 import Display from "./pages/Display";
 import Login from "./pages/Login";
 import DisplayUserLogin from "./pages/DisplayUserLogin";
+import TrialSignup from "./pages/TrialSignup";
 import Register from "./pages/Register";
 import NotFound from "./pages/NotFound";
 
@@ -43,6 +44,8 @@ import TvPlayer from "./pages/display-hub/TvPlayer";
 import TvBootScreen from "./pages/display-hub/TvBootScreen";
 import DisplayWorkspaceLayout from "./pages/display-hub/DisplayWorkspaceLayout";
 import WorkspaceLabels from "./pages/display-hub/WorkspaceLabels";
+import WorkspacePriceLists from "./pages/display-hub/WorkspacePriceLists";
+import WorkspacePosters from "./pages/display-hub/WorkspacePosters";
 import WorkspaceDashboard from "./pages/display-hub/WorkspaceDashboard";
 import { 
   WorkspaceAnalytics, 
@@ -75,6 +78,8 @@ const App = () => (
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/usuarios" element={<DisplayUserLogin />} />
+            {/* "Probalo": registro para probar 7 días (ver docs/pruebas.md) */}
+            <Route path="/probar" element={<TrialSignup />} />
             <Route path="/register" element={<Register />} />
             <Route path="/intelligence/login" element={<IntelligenceLogin />} />
 
@@ -116,13 +121,15 @@ const App = () => (
 
                 {/* Rutas del Display Workspace */}
                 <Route path="/admin/display/commerce/:commerceId/workspace" element={<DisplayWorkspaceLayout />}>
-                  <Route index element={<Navigate to="screens" replace />} />
+                  <Route index element={<Navigate to="dashboard" replace />} />
                   <Route path="dashboard" element={<WorkspaceDashboard />} />
                   <Route path="screens" element={<DisplayHubList />} />
                   <Route path="library" element={<WorkspaceMedia />} />
                   <Route path="playlists" element={<DisplayPlaylists />} />
                   <Route path="apps" element={<WorkspaceMedia initialCategory="apps" />} />
                   <Route path="labels" element={<WorkspaceLabels />} />
+                  <Route path="price-lists" element={<WorkspacePriceLists />} />
+                  <Route path="posters" element={<WorkspacePosters />} />
                   <Route path="templates" element={<WorkspaceTemplates />} />
                   <Route path="schedule" element={<WorkspaceSchedule />} />
                   <Route path="ai-knowledge" element={<AIKnowledgeManager />} />

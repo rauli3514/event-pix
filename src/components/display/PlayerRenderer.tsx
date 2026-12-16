@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { initialVideoUrl, isNetworkVideoUrl, networkVideoUrl, rememberNetworkVideo } from '@/lib/videoSource';
 import { useDisplayMedia } from '@/hooks/use-display-media';
 import { WeatherPreview } from './apps/weather/WeatherApp';
 import { SplitScreenPreview } from './apps/split-screen/SplitScreenApp';
@@ -8,7 +9,9 @@ import { ClockPreview } from './apps/clock/ClockApp';
 import { QRPreview } from './apps/qr/QRApp';
 import { ReviewsPreview } from './apps/reviews/ReviewsApp';
 import { DynamicMenuPreview } from './apps/dynamic-menu/DynamicMenuApp';
+import { PosterView } from './posters/PosterView';
 import { YoutubePreview } from './apps/youtube/YoutubeApp';
+import { isYoutubeUrl } from '@/lib/youtube';
 
 interface PlayerRendererProps {
     item: any; // Using any to support both CampaignItem (V1) and UniversalElement (V2)
@@ -23,14 +26,52 @@ interface PlayerRendererProps {
     onVideoEnded?: () => boolean;
     onVideoError?: () => void;
     onVideoDuration?: (seconds: number) => void;
+    // Modo liviano (equipos con poca memoria): siempre fundido corto.
+    lite?: boolean;
 }
 
-export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTransition, nativeLoop, onVideoEnded, onVideoError, onVideoDuration }: PlayerRendererProps) => {
-    // Attempt to fetch live media to keep apps synchronized with recent edits without reloading the playlist
-    const { data: mediaList = [] } = useDisplayMedia(commerceId || '');
+const APP_TYPES = ['app', 'widget', 'layout'];
+
+export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTransition, nativeLoop, onVideoEnded, onVideoError, onVideoDuration, lite }: PlayerRendererProps) => {
+    // Las apps toman su configuración en vivo de la biblioteca (así se ven los
+    // cambios sin recargar la playlist). Solo las apps la necesitan: antes cada
+    // imagen o video que entraba en pantalla volvía a pedir la lista entera.
+    const isApp = APP_TYPES.includes(item.type);
+    const { data: mediaList = [] } = useDisplayMedia(isApp ? commerceId || '' : '', { staleTime: 60_000 });
 
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const videoRef = useRef<HTMLVideoElement>(null);
+
+    // Videos: de dónde se cargan (caché del equipo o internet, ver videoSource.ts).
+    const isVideo = item.type === 'video' || item.type === 'video_ad';
+    const [videoSrc, setVideoSrc] = useState<string>(() => (isVideo ? initialVideoUrl(item.url || '') : ''));
+    const [videoSrcFor, setVideoSrcFor] = useState<string | undefined>(item.url);
+    if (isVideo && item.url !== videoSrcFor) {
+        setVideoSrcFor(item.url);
+        setVideoSrc(initialVideoUrl(item.url || ''));
+    }
+    const startedRef = useRef(false);
+    const isActiveRef = useRef(isActive);
+    const videoSrcRef = useRef(videoSrc);
+    const onVideoErrorRef = useRef(onVideoError);
+    useEffect(() => {
+        isActiveRef.current = isActive;
+        videoSrcRef.current = videoSrc;
+        onVideoErrorRef.current = onVideoError;
+    });
+    // Un video que falla o no arranca: primero se reintenta por internet; si
+    // ya venía de internet, se avisa para pasar al siguiente.
+    const failVideo = () => {
+        const url = item.url as string | undefined;
+        if (url && !isNetworkVideoUrl(videoSrcRef.current)) {
+            rememberNetworkVideo(url);
+            const next = networkVideoUrl(url);
+            videoSrcRef.current = next;
+            setVideoSrc(next);
+            return;
+        }
+        if (isActiveRef.current) onVideoErrorRef.current?.();
+    };
 
     // Si es un iframe, forzar una recarga suave cuando se vuelve activo (opcional, depende de si queremos resetear el estado de la web externa)
     useEffect(() => {
@@ -47,9 +88,10 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
                 const video = videoRef.current;
                 // Si falló o ya cargó mientras se precargaba, avisar ahora que es el activo.
                 if (video.error) {
-                    onVideoError?.();
+                    failVideo();
                     return;
                 }
+                startedRef.current = false;
                 if (Number.isFinite(video.duration)) onVideoDuration?.(video.duration);
                 video.currentTime = 0;
                 video.play().catch(() => {});
@@ -59,10 +101,28 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
         }
     }, [isActive, item.type]);
 
+    // Si el video no arranca en unos segundos (el equipo no lo puede leer de
+    // la caché, o se trabó), se reintenta por internet o se saltea.
+    useEffect(() => {
+        if (!isVideo || !isActive) return;
+        const video = videoRef.current;
+        if (video && videoSrc && video.paused) {
+            video.play().catch(() => {});
+        }
+        const timer = setTimeout(() => {
+            if (!startedRef.current) failVideo();
+        }, isNetworkVideoUrl(videoSrc) ? 15000 : 8000);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isActive, videoSrc, isVideo]);
+
     // Implementamos transiciones CSS fluidas (Fade, Slide, Zoom, etc.) aceleradas por hardware GPU (Chromium TV / Android WebView)
     const getTransitionStyle = (): React.CSSProperties => {
-        const transitionType = item.transition || defaultTransition || 'fade';
-        const duration = '0.9s';
+        const requested = item.transition || defaultTransition || 'fade';
+        // Desenfoque, 3D y zoom sobre video a pantalla completa son caros para
+        // la GPU de un TV box chico: en modo liviano, fundido corto.
+        const transitionType = lite && requested !== 'none' ? 'fade' : requested;
+        const duration = lite ? '0.4s' : '0.9s';
         const easing = 'cubic-bezier(0.25, 1, 0.5, 1)';
 
         const base: React.CSSProperties = {
@@ -281,6 +341,8 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
                         <ReviewsPreview config={metadata.config || {}} />
                     ) : appId === 'dynamic-menu' ? (
                         <DynamicMenuPreview config={metadata.config || {}} commerceId={commerceId} />
+                    ) : appId === 'poster' && metadata.config ? (
+                        <PosterView config={metadata.config} commerceId={commerceId} />
                     ) : appId === 'youtube' ? (
                         <YoutubePreview config={metadata.config || {}} />
                     ) : (
@@ -305,6 +367,16 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
                             style={{ width: '100%', height: '100%', objectFit: objectFitValue }}
                             loading="lazy"
                         />
+                    </div>
+                );
+            }
+
+            // YouTube no deja abrir su página dentro de la pantalla (queda en negro):
+            // los links de YouTube van con su reproductor embebido.
+            if (isYoutubeUrl(item.url)) {
+                return (
+                    <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: '#000', ...displayStyle }}>
+                        <YoutubePreview config={{ url: item.url, isMuted: item.metadata?.isMuted ?? true }} />
                     </div>
                 );
             }
@@ -362,7 +434,7 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
                     {item.url ? (
                         <video 
                             ref={videoRef}
-                            src={item.url} 
+                            src={videoSrc || item.url}
                             style={{ width: '100%', height: '100%', objectFit: objectFitValue, pointerEvents: 'none' }}
                             muted={item.mute !== false}
                             loop={!!nativeLoop}
@@ -373,7 +445,8 @@ export const PlayerRenderer = ({ item, isActive, isPrev, commerceId, defaultTran
                             poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
                             className="[&::-webkit-media-controls-play-button]:hidden [&::-webkit-media-controls-start-playback-button]:hidden [&::-webkit-media-controls]:hidden"
                             onLoadedMetadata={(e) => onVideoDuration?.((e.target as HTMLVideoElement).duration)}
-                            onError={() => { if (isActive) onVideoError?.(); }}
+                            onError={() => failVideo()}
+                            onPlaying={() => { startedRef.current = true; }}
                             onEnded={(e) => {
                                 const handled = onVideoEnded ? onVideoEnded() : item.loop === false;
                                 if (!handled) {

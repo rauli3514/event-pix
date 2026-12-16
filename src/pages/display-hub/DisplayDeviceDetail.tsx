@@ -1,16 +1,21 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Monitor, Save, HardDrive, Clock, Smartphone, Activity, Cpu, PlaySquare, Trash2, AlertTriangle, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Monitor, Save, HardDrive, Clock, Smartphone, Activity, Cpu, PlaySquare, Trash2, AlertTriangle, RotateCcw, Camera, QrCode } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useDisplayDevice, useAssignContentToDevice, useUpdateDisplayDevice, useDisplayCampaigns, useDeleteAssignment } from "@/hooks/use-display-hub";
+import { useDisplayDevice, useDisplayDevices, useAssignContentToDevice, useUpdateDisplayDevice, useDisplayCampaigns, useDeleteAssignment } from "@/hooks/use-display-hub";
+import { ScreenQrModal } from '@/components/display/ScreenQrModal';
+import { QR_CORNERS, QR_KINDS, parseScreenQr } from '@/lib/qr';
 import { useDisplayMedia } from "@/hooks/use-display-media";
 import { sendDeviceCommand, resetDeviceCommandSecret, DeviceCommand } from "@/lib/displayCommands";
 import { fetchPublishedTvVersion, PublishedTvVersion } from "@/lib/tvUpdate";
+import { DeviceDiagnostics } from "@/components/display/DeviceDiagnostics";
+import { ScreenPhoto } from "@/components/display/ScreenPhoto";
+import { useDeviceScreens } from "@/hooks/use-device-screens";
 
 const TV_RELEASE_PAGE = 'https://github.com/rauli3514/event-pix/releases/tag/tv-latest';
 
@@ -38,6 +43,7 @@ const DisplayDeviceDetail = () => {
     const { id } = useParams<{ id: string }>();
 
     const { data: deviceData, isLoading } = useDisplayDevice(id);
+    const { data: screenShots = {} } = useDeviceScreens(id ? [id] : []);
     const assignContent = useAssignContentToDevice();
     const updateDevice = useUpdateDisplayDevice();
     const deleteAssignment = useDeleteAssignment();
@@ -45,6 +51,8 @@ const DisplayDeviceDetail = () => {
     const commerceId = deviceData?.commerce_id || undefined;
     const { data: campaigns, isLoading: isLoadingCampaigns } = useDisplayCampaigns(commerceId);
     const { data: mediaFiles, isLoading: isLoadingMedia } = useDisplayMedia(commerceId);
+    const { data: commerceDevices = [] } = useDisplayDevices(commerceId);
+    const [qrOpen, setQrOpen] = useState(false);
 
     const [activeTab, setActiveTab] = useState<'assignment' | 'setup'>('assignment');
     
@@ -248,6 +256,65 @@ const DisplayDeviceDetail = () => {
                         
                         {activeTab === 'assignment' && (
                             <>
+                            {/* Foto real de lo que se ve */}
+                        <div className="bg-slate-900/50 backdrop-blur-sm border border-slate-800 rounded-2xl p-6">
+                            <div className="flex items-center gap-2 mb-4">
+                                <Camera className="w-5 h-5 text-indigo-400" />
+                                <h2 className="text-xl font-bold text-white">Lo que se ve ahora</h2>
+                            </div>
+                            <ScreenPhoto
+                                device={deviceData}
+                                screen={screenShots[deviceData.id]}
+                                orientation={deviceData.orientation}
+                                contentSince={deviceData.assignment?.created_at}
+                                className="aspect-video rounded-xl"
+                                fallback={
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 px-6 text-center text-sm text-slate-400">
+                                        <Camera className="w-8 h-8 text-slate-600" />
+                                        Todavía no hay foto de esta pantalla. La app del TV manda una cada 5 minutos
+                                        (necesita la versión más nueva de la app).
+                                    </div>
+                                }
+                            />
+                            {screenShots[deviceData.id]?.now_playing?.name && (
+                                <p className="mt-3 text-sm text-slate-400">
+                                    Pasando: <span className="text-white font-medium">{screenShots[deviceData.id]!.now_playing!.name}</span>
+                                </p>
+                            )}
+                        </div>
+
+                        {/* QR fijo en pantalla */}
+                        {(() => {
+                            const qr = parseScreenQr((deviceData as { qr_overlay?: unknown }).qr_overlay);
+                            return (
+                                <div className="bg-slate-900/50 backdrop-blur-sm border border-slate-800 rounded-2xl p-6 flex flex-wrap items-center gap-4">
+                                    <QrCode className="w-8 h-8 text-indigo-400 shrink-0" />
+                                    <div className="flex-1 min-w-[200px]">
+                                        <h2 className="text-lg font-bold text-white">QR fijo en pantalla</h2>
+                                        <p className="text-sm text-slate-400">
+                                            {qr
+                                                ? <>{QR_KINDS[qr.spec.kind]?.label || 'QR'} · {QR_CORNERS[qr.corner].toLowerCase()}{qr.caption ? ` · "${qr.caption}"` : ''}</>
+                                                : 'Un código en una esquina, siempre visible: el menú, tu web o el WhatsApp.'}
+                                        </p>
+                                    </div>
+                                    <Button onClick={() => setQrOpen(true)} variant={qr ? 'outline' : 'default'} className={qr ? 'border-slate-700 text-white hover:bg-slate-800' : 'bg-indigo-600 hover:bg-indigo-700 text-white'}>
+                                        {qr ? 'Cambiar' : 'Poner un QR'}
+                                    </Button>
+                                </div>
+                            );
+                        })()}
+                        {commerceId && (
+                            <ScreenQrModal
+                                isOpen={qrOpen}
+                                onClose={() => setQrOpen(false)}
+                                commerceId={commerceId}
+                                screen={{ ...deviceData, name: deviceData.name || `Pantalla ${deviceData.device_id}` }}
+                                others={(commerceDevices as { id: string; device_id: string; name: string | null; pairing_status?: string; orientation?: string; qr_overlay?: unknown }[])
+                                    .filter(d => d.id !== deviceData.id && d.pairing_status === 'linked')
+                                    .map(d => ({ ...d, name: d.name || `Pantalla ${d.device_id}` }))}
+                            />
+                        )}
+
                             {/* Campaign Assignment */}
                         <div className="bg-slate-900/50 backdrop-blur-sm border border-slate-800 rounded-2xl p-6">
                             <div className="flex items-center gap-2 mb-6">
@@ -531,7 +598,7 @@ const DisplayDeviceDetail = () => {
                                     <Activity className="w-5 h-5 text-slate-500 mt-0.5" />
                                     <div>
                                         <p className="text-sm font-medium text-slate-300">Modelo del Equipo</p>
-                                        <p className="text-sm text-slate-500">{deviceData.device_model || 'Desconocido'}</p>
+                                        <p className="text-sm text-slate-500">{deviceData.device_model || deviceData.telemetry?.hardware?.model || 'Desconocido'}</p>
                                     </div>
                                 </div>
                                 <div className="flex items-start gap-3">
@@ -628,7 +695,7 @@ const DisplayDeviceDetail = () => {
                                         <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
                                             <div className="flex items-center gap-2 mb-1">
                                                 <RotateCcw className="w-4 h-4 text-slate-400" />
-                                                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Reinicios Totales</p>
+                                                <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Encendidos del equipo</p>
                                             </div>
                                             <p className="text-2xl font-bold text-white">{deviceData.telemetry.boot_count || 0}</p>
                                         </div>
@@ -636,7 +703,7 @@ const DisplayDeviceDetail = () => {
                                         <div className="bg-slate-950 p-4 rounded-xl border border-rose-900/50">
                                             <div className="flex items-center gap-2 mb-1">
                                                 <AlertTriangle className={`w-4 h-4 ${(deviceData.telemetry.crash_count || 0) > 0 ? 'text-rose-500' : 'text-slate-400'}`} />
-                                                <p className={`text-xs font-medium uppercase tracking-wider ${(deviceData.telemetry.crash_count || 0) > 0 ? 'text-rose-400' : 'text-slate-400'}`}>Fallos (Crashes)</p>
+                                                <p className={`text-xs font-medium uppercase tracking-wider ${(deviceData.telemetry.crash_count || 0) > 0 ? 'text-rose-400' : 'text-slate-400'}`}>Fallos de la app</p>
                                             </div>
                                             <p className={`text-2xl font-bold ${(deviceData.telemetry.crash_count || 0) > 0 ? 'text-rose-400' : 'text-white'}`}>{deviceData.telemetry.crash_count || 0}</p>
                                         </div>
@@ -671,6 +738,8 @@ const DisplayDeviceDetail = () => {
                                             </div>
                                         </div>
                                     )}
+
+                                    <DeviceDiagnostics telemetry={deviceData.telemetry} />
                                 </div>
                             </div>
                         )}

@@ -1,13 +1,17 @@
-import { useState, useRef, useMemo } from 'react';
-import { useParams } from 'react-router-dom';
+import { useState, useRef, useMemo, useEffect } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Plus, Trash2, Copy, Image as ImageIcon, Save, FolderOpen } from 'lucide-react';
+import { Plus, Trash2, Copy, Image as ImageIcon, Save, FolderOpen, Sheet, Loader2, ListOrdered } from 'lucide-react';
+import { usePriceLists } from '@/hooks/use-price-lists';
+import { formatPrice, priceListTexts } from '@/lib/priceLists';
 import { MediaPickerModal } from '../../MediaPickerModal';
 import { toast } from 'sonner';
 import { useDisplayLabelGroups, useCreateLabelGroup } from '@/hooks/use-display-labels';
+import { normalizeLabelName, useLiveLabelTexts, useSheetPrices } from '@/hooks/use-live-label-texts';
+import { SHEET_ERRORS, type SheetPrice, toSheetCsvUrl } from '@/lib/googleSheets';
 import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { DynamicLabel } from '@/types/display';
@@ -17,6 +21,10 @@ export interface DynamicMenuConfig {
     backgroundMediaUrl?: string;
     backgroundMediaType?: string;
     labels: DynamicLabel[];
+    // Planilla de Google con los precios (columna A nombre, B precio).
+    sheetUrl?: string;
+    // Formato del diseño: horizontal (16:9, por defecto) o vertical (9:16).
+    orientation?: 'landscape' | 'portrait';
 }
 
 const FONTS = [
@@ -39,15 +47,57 @@ export const DynamicMenuForm = ({ config, onChange, commerceId }: { config: Part
     // DB Labels Integration
     const { data: savedGroups = [] } = useDisplayLabelGroups(commerceId);
     
-    const liveTextMap = useMemo(() => {
-        const map: Record<string, string> = {};
-        savedGroups.forEach(g => {
-            g.labels?.forEach((l: any) => {
-                if (l.name) map[l.name] = l.text;
-            });
-        });
-        return map;
-    }, [savedGroups]);
+    // Precios en vivo (planilla de Google o página Etiquetas), por nombre.
+    const liveTexts = useLiveLabelTexts(commerceId, config.sheetUrl);
+    const sheet = useSheetPrices(config.sheetUrl);
+    const [sheetInput, setSheetInput] = useState(config.sheetUrl || '');
+    const sheetNames = new Set((sheet.data || []).map(p => normalizeLabelName(p.name)));
+    const labelNames = new Set(labels.map(l => normalizeLabelName(l.name)).filter(Boolean));
+    // Listas de precios: cada producto se puede sumar como etiqueta que se actualiza sola.
+    const { data: priceListsData } = usePriceLists(commerceId);
+    const priceLists = priceListsData?.lists ?? [];
+    const priceListNames = useMemo(() => new Set(priceListTexts(priceListsData?.lists ?? []).keys()), [priceListsData]);
+    const [pickedListId, setPickedListId] = useState('');
+    const pickedList = priceLists.find(l => l.id === pickedListId) || priceLists[0];
+    const listProducts = (pickedList?.items || [])
+        .filter(i => i.name)
+        .map(i => ({ name: i.name, text: i.available === false ? 'Sin stock' : formatPrice(i.price) }));
+    const listUnmatched = listProducts.filter(p => !labelNames.has(normalizeLabelName(p.name)));
+    const unmatched = (sheet.data || []).filter(p => !labelNames.has(normalizeLabelName(p.name)));
+    const matchedCount = (sheet.data || []).length - unmatched.length;
+
+    const connectSheet = () => {
+        const url = sheetInput.trim();
+        if (!url) {
+            onChange({ ...config, sheetUrl: undefined });
+            return;
+        }
+        if (!toSheetCsvUrl(url)) {
+            toast.error(SHEET_ERRORS.not_sheet);
+            return;
+        }
+        onChange({ ...config, sheetUrl: url });
+    };
+
+    // Una etiqueta por cada producto de la planilla que todavía no tiene una
+    // (en columna, para después acomodarlas arrastrando).
+    const addSheetLabels = (prices: SheetPrice[]) => {
+        const newLabels: DynamicLabel[] = prices.map((p, i) => ({
+            id: crypto.randomUUID(),
+            name: p.name,
+            text: p.text,
+            x: 50,
+            y: Math.min(90, 15 + ((labels.length + i) % 10) * 8),
+            color: '#ffffff',
+            fontFamily: 'Montserrat',
+            fontSize: 3,
+            fontWeight: 'bold',
+            fontStyle: 'normal',
+            animation: 'none',
+        }));
+        onChange({ ...config, labels: [...labels, ...newLabels] });
+        toast.success(newLabels.length === 1 ? 'Etiqueta agregada' : `${newLabels.length} etiquetas agregadas`);
+    };
 
     const createGroup = useCreateLabelGroup();
 
@@ -158,6 +208,27 @@ export const DynamicMenuForm = ({ config, onChange, commerceId }: { config: Part
             {/* Editor Panel */}
             <div className="flex flex-col gap-4 h-full overflow-y-auto pr-2">
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                    <h3 className="font-semibold text-white mb-1">Formato de la pantalla</h3>
+                    <p className="text-xs text-slate-400 mb-3">Elegí cómo está la TV donde se va a ver. Así el diseño ocupa toda la pantalla.</p>
+                    <div className="grid grid-cols-2 gap-2">
+                        {([['landscape', 'Horizontal', 'w-10 h-6'], ['portrait', 'Vertical', 'w-6 h-10']] as const).map(([value, text, shape]) => {
+                            const active = (config.orientation || 'landscape') === value;
+                            return (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    onClick={() => onChange({ ...config, orientation: value })}
+                                    className={cn("flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm font-medium", active ? "border-emerald-500 bg-emerald-500/10 text-white" : "border-slate-700 text-slate-400 hover:text-white")}
+                                >
+                                    <span className={cn("rounded-sm border-2 border-current shrink-0", shape)} />
+                                    {text}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                     <h3 className="font-semibold text-white mb-4">Fondo del Menú</h3>
                     {config.backgroundMediaUrl ? (
                         <div className="relative aspect-video bg-slate-950 rounded-lg overflow-hidden border border-slate-700 mb-3">
@@ -180,6 +251,107 @@ export const DynamicMenuForm = ({ config, onChange, commerceId }: { config: Part
                             Seleccionar Imagen o Video
                         </Button>
                     )}
+                </div>
+
+                <div className="bg-slate-900 border border-indigo-500/40 rounded-xl p-4 space-y-3">
+                    <div>
+                        <h3 className="font-semibold text-white flex items-center gap-2"><ListOrdered className="w-4 h-4 text-indigo-400" /> Precios de tus Listas de precios</h3>
+                        <p className="text-xs text-slate-400 mt-1">Tocá un producto y aparece su precio en el diseño. Cuando lo cambiás en Listas de precios, se actualiza solo en las pantallas.</p>
+                    </div>
+                    {priceLists.length === 0 ? (
+                        <p className="text-xs text-slate-400">
+                            Todavía no tenés listas. <Link to={`/admin/display/commerce/${commerceId}/workspace/price-lists`} className="text-indigo-300 underline">Crear una en Listas de precios</Link>
+                        </p>
+                    ) : (
+                        <div className="space-y-2 text-xs">
+                            {priceLists.length > 1 && (
+                                <select
+                                    value={pickedList?.id || ''}
+                                    onChange={e => setPickedListId(e.target.value)}
+                                    className="h-9 w-full rounded-md border border-slate-700 bg-slate-950 px-2 text-sm text-white"
+                                    aria-label="Lista de precios"
+                                >
+                                    {priceLists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                </select>
+                            )}
+                            {listUnmatched.length === 0 ? (
+                                <p className="text-emerald-400">✓ Todos los productos de "{pickedList?.name}" ya están en el diseño.</p>
+                            ) : (
+                                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-slate-300">{pickedList?.name}:</span>
+                                        <button onClick={() => addSheetLabels(listUnmatched)} className="text-indigo-300 hover:underline">Agregar todos</button>
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                                        {listUnmatched.map(p => (
+                                            <button key={p.name} onClick={() => addSheetLabels([p])} className="rounded-md border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-indigo-400 hover:text-white" title="Agregar como etiqueta">
+                                                + {p.name} <span className="text-slate-500">{p.text}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+                    <div>
+                        <h3 className="font-semibold text-white flex items-center gap-2"><Sheet className="w-4 h-4 text-emerald-400" /> Precios desde una planilla de Google</h3>
+                        <p className="text-xs text-slate-400 mt-1">Cambiás el precio en la planilla (hasta desde el celular) y las pantallas se actualizan solas en unos minutos.</p>
+                    </div>
+                    <div className="flex gap-2">
+                        <Input
+                            placeholder="Pegá el link de la planilla"
+                            value={sheetInput}
+                            onChange={e => setSheetInput(e.target.value)}
+                            onKeyDown={e => { if (e.key === 'Enter') connectSheet(); }}
+                            className="bg-slate-950 border-slate-700"
+                        />
+                        <Button size="sm" onClick={connectSheet} className="h-9 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0">
+                            {config.sheetUrl && sheetInput.trim() === config.sheetUrl ? 'Conectada' : 'Conectar'}
+                        </Button>
+                    </div>
+                    {config.sheetUrl && (
+                        <div className="text-xs space-y-2">
+                            {sheet.isFetching && !sheet.data ? (
+                                <p className="text-slate-400 flex items-center gap-1.5"><Loader2 className="w-3 h-3 animate-spin" /> Leyendo la planilla…</p>
+                            ) : sheet.error ? (
+                                <p className="text-rose-400">{SHEET_ERRORS[(sheet.error as Error).message] || SHEET_ERRORS.fetch_failed}</p>
+                            ) : sheet.data ? (
+                                <>
+                                    <p className="text-emerald-400">
+                                        ✓ {sheet.data.length} {sheet.data.length === 1 ? 'producto' : 'productos'} en la planilla · {matchedCount} con etiqueta en esta pantalla
+                                    </p>
+                                    {unmatched.length > 0 && (
+                                        <div className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-slate-300">Sin etiqueta todavía:</span>
+                                                <button onClick={() => addSheetLabels(unmatched)} className="text-emerald-400 hover:underline">Agregar todas</button>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {unmatched.slice(0, 20).map(p => (
+                                                    <button key={p.name} onClick={() => addSheetLabels([p])} className="rounded-md border border-slate-700 px-2 py-0.5 text-slate-300 hover:border-emerald-500 hover:text-white" title="Agregar como etiqueta">
+                                                        + {p.name} <span className="text-slate-500">{p.text}</span>
+                                                    </button>
+                                                ))}
+                                                {unmatched.length > 20 && <span className="text-slate-500">y {unmatched.length - 20} más</span>}
+                                            </div>
+                                        </div>
+                                    )}
+                                </>
+                            ) : null}
+                            <button onClick={() => { setSheetInput(''); onChange({ ...config, sheetUrl: undefined }); }} className="text-slate-500 hover:text-slate-300 hover:underline">Desconectar la planilla</button>
+                        </div>
+                    )}
+                    <details className="text-xs text-slate-400">
+                        <summary className="cursor-pointer text-slate-300">¿Cómo armo la planilla?</summary>
+                        <ol className="list-decimal pl-5 mt-2 space-y-1">
+                            <li>En la <b>columna A</b> el nombre del producto (el mismo que el "Identificador" de la etiqueta) y en la <b>columna B</b> el precio, por ejemplo <i>Asado</i> · <i>$ 9.500</i>.</li>
+                            <li>En Google Sheets tocá <b>Compartir</b> → Acceso general: <b>"Cualquier persona con el enlace"</b> → Lector.</li>
+                            <li>Copiá el link de la barra del navegador y pegalo acá.</li>
+                        </ol>
+                    </details>
                 </div>
 
                 <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex-1 flex flex-col">
@@ -233,14 +405,20 @@ export const DynamicMenuForm = ({ config, onChange, commerceId }: { config: Part
                             </div>
                             <div className="col-span-2 space-y-2">
                                 <Label>Texto / Precio</Label>
-                                {selectedLabel.name && liveTextMap[selectedLabel.name] !== undefined ? (
+                                {selectedLabel.name && liveTexts.get(normalizeLabelName(selectedLabel.name)) !== undefined ? (
                                     <div className="space-y-1">
                                         <Input 
-                                            value={liveTextMap[selectedLabel.name]} 
+                                            value={liveTexts.get(normalizeLabelName(selectedLabel.name))} 
                                             disabled 
                                             className="bg-slate-900 border-emerald-500/50 text-emerald-400 font-bold" 
                                         />
-                                        <p className="text-xs text-emerald-500">Este precio se sincroniza en vivo desde la pestaña "Etiquetas"</p>
+                                        <p className="text-xs text-emerald-500">
+                                            {sheetNames.has(normalizeLabelName(selectedLabel.name))
+                                                ? 'Este precio viene de la planilla de Google: cambialo ahí.'
+                                                : priceListNames.has(normalizeLabelName(selectedLabel.name))
+                                                    ? 'Este precio viene de Listas de precios: cambialo ahí y se actualiza solo.'
+                                                    : 'Este precio se sincroniza en vivo desde la página "Etiquetas".'}
+                                        </p>
                                     </div>
                                 ) : (
                                     <Input value={selectedLabel.text} onChange={e => updateLabel(selectedLabel.id, { text: e.target.value })} className="bg-slate-950 border-slate-700" />
@@ -316,32 +494,39 @@ export const DynamicMenuForm = ({ config, onChange, commerceId }: { config: Part
 export const DynamicMenuPreview = ({ config, onChange, isEditing = false, commerceId }: { config: Partial<DynamicMenuConfig>, onChange?: (c: Partial<DynamicMenuConfig>) => void, isEditing?: boolean, commerceId?: string }) => {
     const labels = config.labels || [];
     const containerRef = useRef<HTMLDivElement>(null);
+    // El diseño tiene un formato fijo (16:9 o 9:16) y se agranda lo más posible
+    // dentro de la pantalla sin recortarse; el espacio que sobra se rellena con
+    // el mismo fondo oscurecido.
+    const outerRef = useRef<HTMLDivElement>(null);
+    const [outer, setOuter] = useState({ width: 0, height: 0 });
+    useEffect(() => {
+        const el = outerRef.current;
+        if (!el) return;
+        const observer = new ResizeObserver(entries => {
+            const rect = entries[0].contentRect;
+            setOuter({ width: rect.width, height: rect.height });
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+    const ratio = config.orientation === 'portrait' ? 9 / 16 : 16 / 9;
+    const stageWidth = Math.min(outer.width, outer.height * ratio);
+    const stageHeight = stageWidth / ratio;
+    // Tamaño de letra: % del ancho del diseño (igual que antes con cqw, pero
+    // calculado acá para que ande también en TVs con navegadores viejos).
+    const fontPx = (size: number) => `${(size * stageWidth) / 100}px`;
     const params = useParams<{ commerceId: string }>();
     const effectiveCommerceId = commerceId || params.commerceId || '';
-    const { data: savedGroups = [] } = useDisplayLabelGroups(effectiveCommerceId);
+    // Precios en vivo: planilla de Google conectada o página Etiquetas (por nombre).
+    const liveTexts = useLiveLabelTexts(effectiveCommerceId, config.sheetUrl);
 
     const displayLabels = useMemo(() => {
-        if (!labels.length || !savedGroups.length) return labels;
-        
-        const liveTextMap = new Map();
-        savedGroups.forEach(g => {
-            if (Array.isArray(g.labels)) {
-                g.labels.forEach((l: any) => {
-                    if (l.name) liveTextMap.set(l.name.toLowerCase().trim(), l.text);
-                });
-            }
-        });
-
+        if (!labels.length || liveTexts.size === 0) return labels;
         return labels.map(label => {
-            if (label.name) {
-                const liveText = liveTextMap.get(label.name.toLowerCase().trim());
-                if (liveText !== undefined) {
-                    return { ...label, text: liveText };
-                }
-            }
-            return label;
+            const liveText = label.name ? liveTexts.get(normalizeLabelName(label.name)) : undefined;
+            return liveText !== undefined ? { ...label, text: liveText } : label;
         });
-    }, [labels, savedGroups]);
+    }, [labels, liveTexts]);
     
     // Convert animations to CSS classes or motion props if needed
     // For TvPlayer we can just use tailwind animate classes
@@ -356,16 +541,14 @@ export const DynamicMenuPreview = ({ config, onChange, isEditing = false, commer
     };
 
     return (
-        <div className="w-full h-full bg-black flex items-center justify-center overflow-hidden">
+        <div ref={outerRef} className="relative w-full h-full bg-black flex items-center justify-center overflow-hidden">
+            {config.backgroundMediaUrl && config.backgroundMediaType !== 'video' && (
+                <img src={config.backgroundMediaUrl} alt="" className="absolute inset-0 w-full h-full object-cover opacity-30" />
+            )}
             <div 
                 ref={containerRef} 
                 className="relative bg-black overflow-hidden flex-shrink-0" 
-                style={{ 
-                    aspectRatio: '16/9',
-                    width: '100%',
-                    maxHeight: '100%',
-                    containerType: 'inline-size'
-                }}
+                style={{ width: stageWidth || '100%', height: stageHeight || '100%' }}
             >
                 {config.backgroundMediaUrl && (
                     config.backgroundMediaType === 'video' ? (
@@ -440,7 +623,7 @@ export const DynamicMenuPreview = ({ config, onChange, isEditing = false, commer
                                         transform: 'translate(-50%, -50%)',
                                         color: label.color,
                                         fontFamily: label.fontFamily,
-                                        fontSize: `${label.fontSize}cqw`,
+                                        fontSize: fontPx(label.fontSize),
                                         fontWeight: label.fontWeight,
                                         fontStyle: label.fontStyle,
                                         textShadow: '0px 4px 15px rgba(0,0,0,0.9), 0px 0px 8px rgba(0,0,0,0.8)',
@@ -501,7 +684,7 @@ export const DynamicMenuPreview = ({ config, onChange, isEditing = false, commer
                                 transform: 'translate(-50%, -50%)',
                                 color: label.color,
                                 fontFamily: label.fontFamily,
-                                fontSize: `${label.fontSize}cqw`,
+                                fontSize: fontPx(label.fontSize),
                                 fontWeight: label.fontWeight,
                                 fontStyle: label.fontStyle,
                                 textShadow: '0px 2px 10px rgba(0,0,0,0.8)'
