@@ -34,6 +34,8 @@ import { getPageBackground, getScreenBackground } from '@/lib/kioskMedia';
 import { AIProcessing, CameraFlash, CountdownRing } from '@/components/kiosk/KioskAnimations';
 import { revealPhoto, useConfettiBurst } from '@/components/kiosk/kioskEffects';
 import { pickPromptVariants } from '@/lib/promptVariants';
+import GestureControl from '@/components/kiosk/GestureControl';
+import { preloadGestures } from '@/lib/handGestures';
 
 // ---- Types ----
 type Step =
@@ -297,10 +299,10 @@ export default function KioskAI() {
       rawShotsRef.current = [];
       setShotCount(0);
       // Con efectos, el invitado los prueba en vivo y toca "¡Sacar foto!"; con el
-      // disparador Bluetooth se espera el botón (o un toque)
+      // disparador Bluetooth o el modo gestos se espera el botón, la mano (o un toque)
       const auto = autoShootRef.current && !fxEnabled;
       autoShootRef.current = false;
-      if ((fxEnabled || shutterMode) && !auto) return;
+      if ((fxEnabled || shutterMode || gestureMode) && !auto) return;
       const t = setTimeout(() => startCountdown(), auto ? 1200 : 2500);
       return () => clearTimeout(t);
     }
@@ -479,6 +481,12 @@ export default function KioskAI() {
 
   // Disparador Bluetooth: en "Mirá a la cámara" la foto arranca con el botón (o tocando la pantalla)
   const shutterMode = !!generalSettings.bluetoothShutter;
+  // Modo gestos: como el disparador pero con la mano (✋ empezar / sacar, ☝️ repetir,
+  // 👍 aceptar / terminar, ✋ imprimir). La pantalla táctil sigue andando igual.
+  const gestureMode = !!generalSettings.handGestures;
+  useEffect(() => { if (gestureMode) preloadGestures(); }, [gestureMode]);
+  // Por gesto se imprime una sola vez cada foto (con el botón, las que quieran)
+  const [gesturePrinted, setGesturePrinted] = useState<string | null>(null);
   // Con el disparador activado se toma el botón en todas las pantallas (así nunca cambia
   // el volumen) y hace la acción principal de cada una: empezar, sacar la foto, "¡Me gusta!"
   // y pasar a la foto final. En las demás no hace nada.
@@ -912,6 +920,10 @@ export default function KioskAI() {
         subtitle={generalSettings.welcomeSubtitle}
         nameStyle={generalSettings.nameStyle}
       />
+      {gestureMode && (
+        <GestureControl className="bottom-[8vh]" title="Mostrá tu mano para empezar"
+          actions={[{ gesture: 'open', label: 'Empezar', run: handleSplashTap }]} />
+      )}
     </div>
   );
 
@@ -1006,6 +1018,10 @@ export default function KioskAI() {
           Elegí tu filtro con las flechas y tocá <span className="text-[#ff7ac0]">¡Sacar foto!</span>
         </p>
         <FilterCarousel filters={filters} value={fx.filter ?? 'none'} onChange={filter => setFx(v => ({ ...v, filter }))} />
+        {gestureMode && cameraReady && (
+          <GestureControl videoRef={videoRef} className="top-[14vh]" title="O mostrá la mano para sacar la foto"
+            actions={[{ gesture: 'open', label: 'Sacar foto', run: startCountdown }]} />
+        )}
         <div className="absolute bottom-[6vmin] portrait:bottom-[32vh] inset-x-0 z-20 flex justify-center">
           <button data-autofocus onClick={startCountdown} disabled={!cameraReady}
             className="px-12 py-4 rounded-full carlmarx-bold text-white text-[clamp(1.6rem,3.5vmin,2rem)] disabled:opacity-50 focus:outline-none focus:ring-4 focus:ring-white/80"
@@ -1019,8 +1035,8 @@ export default function KioskAI() {
 
   if (step === 'lookCamera') {
     return (
-      <div className="kiosk-root" onClick={shutterMode && cameraReady ? startCountdown : undefined}
-        data-remote={shutterMode && cameraReady ? '📸 Sacar foto' : undefined}
+      <div className="kiosk-root" onClick={(shutterMode || gestureMode) && cameraReady ? startCountdown : undefined}
+        data-remote={(shutterMode || gestureMode) && cameraReady ? '📸 Sacar foto' : undefined}
         data-remote-noimg data-remote-watch="¡Mirá a la cámara! 📸">
         <AuroraBackground />
         <Corners />
@@ -1034,12 +1050,19 @@ export default function KioskAI() {
             ¡Mirá a la<br /><span className="text-violet-400">Cámara! 📸</span>
           </h1>
           {/* Con la cuenta regresiva automática (un solo toque desde la bienvenida) no se pide el botón */}
-          {shutterMode && !autoShoot && (
+          {(shutterMode || gestureMode) && !autoShoot && (
             <p className="carlmarx-bold text-white text-[clamp(1.4rem,4vmin,3rem)] text-center animate-pulse">
-              {cameraReady ? 'Cuando estén listos, apretá el disparador 📲 (o tocá la pantalla)' : 'Preparando la cámara…'}
+              {!cameraReady ? 'Preparando la cámara…'
+                : shutterMode && gestureMode ? 'Cuando estén listos, mostrá la mano ✋ o apretá el disparador 📲'
+                : gestureMode ? 'Cuando estén listos, mostrá la mano ✋ (o tocá la pantalla)'
+                : 'Cuando estén listos, apretá el disparador 📲 (o tocá la pantalla)'}
             </p>
           )}
         </div>
+        {gestureMode && !autoShoot && cameraReady && (
+          <GestureControl videoRef={videoRef} className="bottom-[10vh]"
+            actions={[{ gesture: 'open', label: 'Sacar foto', run: startCountdown }]} />
+        )}
       </div>
     );
   }
@@ -1119,6 +1142,12 @@ export default function KioskAI() {
           </div>
         )}
         <CameraFlash key={capturedImage ?? 'flash'} />
+        {gestureMode && (
+          <GestureControl actions={[
+            ...(generalSettings.allowRetake !== false ? [{ gesture: 'point' as const, label: 'Repetir', run: () => setStep('lookCamera') }] : []),
+            { gesture: 'thumb', label: 'Aceptar', run: () => { void approvePhoto(); } },
+          ]} />
+        )}
         {/* Gradient bottom overlay for buttons */}
         <div className="absolute bottom-0 inset-x-0 h-48 bg-gradient-to-t from-black to-transparent" />
         <div className="absolute bottom-0 portrait:bottom-[30vh] inset-x-0 flex items-end justify-center gap-6 p-8 z-10">
@@ -1352,6 +1381,16 @@ export default function KioskAI() {
               <p className="carlmarx-regular text-violet-400 text-lg uppercase tracking-[0.2em]">¡Listo!</p>
               <h2 className="carlmarx-bold text-white text-3xl md:text-4xl leading-none">Llevate tu recuerdo</h2>
             </div>
+
+            {gestureMode && (
+              <GestureControl inline actions={[
+                ...(showPrint && capturedImage && gesturePrinted !== capturedImage ? [{
+                  gesture: 'open' as const, label: 'Imprimir',
+                  run: () => { setGesturePrinted(capturedImage); triggerPrint(capturedImage); },
+                }] : []),
+                { gesture: 'thumb', label: 'Terminar', run: resetKiosk },
+              ]} />
+            )}
 
             <button onClick={resetKiosk}
               className="group relative py-6 px-8 bg-slate-900/80 hover:bg-slate-800 text-white rounded-3xl carlmarx-bold text-2xl transition-all border border-white/10 hover:border-white/20 overflow-hidden">

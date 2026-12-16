@@ -103,6 +103,8 @@ export interface KioskGeneralSettings {
   vipAfterPartyTime?: string;
   /** Disparador Bluetooth: la foto espera el botón (o un toque) en vez de arrancar sola */
   bluetoothShutter?: boolean;
+  /** Modo gestos: se maneja con la mano frente a la cámara (ver handGestures.ts) */
+  handGestures?: boolean;
   /** Esta pantalla acepta que una tablet la maneje por Bluetooth (ver kioskLink.ts) */
   remoteHost?: boolean;
   /** Modo liviano para equipos con poca potencia (ver liteMode.ts) */

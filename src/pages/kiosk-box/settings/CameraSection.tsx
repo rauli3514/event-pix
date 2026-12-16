@@ -146,6 +146,7 @@ export default function CameraSection() {
       </Panel>
 
       <ShutterPanel />
+      <GesturePanel />
     </div>
   );
 }
@@ -162,6 +163,23 @@ function ShutterPanel() {
       {on && (
         <p className={`rounded-2xl px-5 py-4 text-lg font-semibold ${hits ? 'bg-emerald-500/15 text-emerald-200' : 'bg-black/20 text-white/70'}`}>
           {hits ? `¡Disparador recibido! (${hits})` : 'Probalo: apretá el botón del disparador y acá aparece el aviso.'}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+/** Modo gestos: el invitado maneja el kiosco con la mano frente a la cámara. */
+function GesturePanel() {
+  const [on, setOn] = useState(() => !!getGeneralSettings().handGestures);
+  return (
+    <Panel title="Modo gestos" description="Como el disparador, pero con la mano: sin tocar la pantalla. Funciona sin internet.">
+      <Toggle label="Manejar el kiosco con gestos"
+        hint="✋ en la bienvenida empieza y en «Mirá a la cámara» saca la foto · ☝️ repite y 👍 acepta la foto · al final ✋ imprime y 👍 termina. Hay que sostener la seña un segundo. La pantalla táctil sigue andando."
+        checked={on} onChange={v => { setOn(v); saveGeneralSettings({ handGestures: v }); }} />
+      {on && (
+        <p className="rounded-2xl bg-black/20 px-5 py-4 text-lg text-white/70">
+          Con esto la cámara queda prendida (en baja resolución) en la bienvenida y en la pantalla final, para ver la mano. Si el equipo se pone lento, activá también el Modo liviano en Ajustes → Equipo.
         </p>
       )}
     </Panel>
