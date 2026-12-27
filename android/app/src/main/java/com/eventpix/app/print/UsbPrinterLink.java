@@ -32,8 +32,12 @@ import java.util.concurrent.TimeUnit;
  * - "IPP por USB" (clase 7, subclase 1, protocolo 4): el mismo IPP que por WiFi,
  *   pero por el cable (PWG raster, sin bordes, papel fotográfico).
  * - Cable "común" (protocolo 1 o 2): se le manda el idioma propio de la impresora.
- *   Las Epson (p. ej. la L1250, que no tiene IPP por USB) entienden ESC/P-R, ver
- *   EscprEncoder.
+ *   Las Epson entienden ESC/P-R, ver EscprEncoder. En una Epson se usa siempre este
+ *   camino, aunque también tenga IPP por USB (p. ej. la L1350): es el probado en la
+ *   L1250 (calidad y velocidad) y no depende del IPP de cada modelo.
+ *
+ * En muchas impresoras nuevas el IPP por USB es un "modo alternativo" de la misma
+ * interfaz que el cable común: hay que activarlo (setInterface) además de tomarla.
  */
 final class UsbPrinterLink implements Closeable, IppClient.Transport {
 
@@ -110,9 +114,23 @@ final class UsbPrinterLink implements Closeable, IppClient.Transport {
         return uni;
     }
 
+    /** Epson con cable común: se le habla en ESC/P-R (aunque también tenga IPP por USB). */
+    static boolean usesEscpr(UsbDevice d) {
+        return d.getVendorId() == VENDOR_EPSON && rawInterface(d) != null;
+    }
+
     /** Se puede imprimir por cable: IPP por USB, o una Epson con cable común (ESC/P-R). */
     static boolean printable(UsbDevice d) {
-        return hasIppUsb(d) || (d.getVendorId() == VENDOR_EPSON && rawInterface(d) != null);
+        return hasIppUsb(d) || usesEscpr(d);
+    }
+
+    /** La misma interfaz aparece con otro modo alternativo (p. ej. cable común e IPP por USB). */
+    private static boolean hasAlternates(UsbDevice d, UsbInterface iface) {
+        for (int i = 0; i < d.getInterfaceCount(); i++) {
+            UsbInterface it = d.getInterface(i);
+            if (it.getId() == iface.getId() && it.getAlternateSetting() != iface.getAlternateSetting()) return true;
+        }
+        return false;
     }
 
     static String displayName(UsbDevice d) {
@@ -133,8 +151,10 @@ final class UsbPrinterLink implements Closeable, IppClient.Transport {
         o.put("name", displayName(d));
         o.put("vendorId", d.getVendorId());
         o.put("productId", d.getProductId());
-        o.put("ippUsb", hasIppUsb(d));
-        o.put("escpr", !hasIppUsb(d) && d.getVendorId() == VENDOR_EPSON && rawInterface(d) != null);
+        boolean escpr = usesEscpr(d);
+        // Con ESC/P-R no se usa el IPP por USB (ver usesEscpr)
+        o.put("ippUsb", !escpr && hasIppUsb(d));
+        o.put("escpr", escpr);
         JSArray protocols = new JSArray();
         for (int i = 0; i < d.getInterfaceCount(); i++) {
             UsbInterface it = d.getInterface(i);
@@ -197,12 +217,8 @@ final class UsbPrinterLink implements Closeable, IppClient.Transport {
             if (all.isEmpty()) throw new IOException("No hay ninguna impresora conectada por USB");
             device = all.get(0);
         }
-        UsbInterface iface = ippInterface(device);
-        boolean raw = false;
-        if (iface == null && device.getVendorId() == VENDOR_EPSON) {
-            iface = rawInterface(device);
-            raw = iface != null;
-        }
+        boolean raw = usesEscpr(device);
+        UsbInterface iface = raw ? rawInterface(device) : ippInterface(device);
         if (iface == null) {
             throw new IOException(displayName(device) + " no tiene IPP por USB ni es Epson: por cable no es compatible (usá WiFi)");
         }
@@ -214,6 +230,13 @@ final class UsbPrinterLink implements Closeable, IppClient.Transport {
         if (!conn.claimInterface(iface, true)) {
             conn.close();
             throw new IOException("La impresora USB está ocupada");
+        }
+        // Si la interfaz tiene varios modos, se activa el elegido: si no, la impresora sigue
+        // en el otro y lo que se le manda no llega (se queda pensando y se corta)
+        if (hasAlternates(device, iface) && !conn.setInterface(iface)) {
+            conn.releaseInterface(iface);
+            conn.close();
+            throw new IOException("No se pudo preparar la impresora USB (modo " + iface.getAlternateSetting() + ")");
         }
         UsbEndpoint epIn = null;
         UsbEndpoint epOut = null;
