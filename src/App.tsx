@@ -88,6 +88,8 @@ const App = () => (
                 Si igual llega acá (caché de la app o el servidor), se la abre directo */}
             <Route path="/espejo-magico" element={<StaticPage href="/espejo-magico/index.html" />} />
             <Route path="/espejo" element={<StaticPage href="/espejo-magico/index.html" />} />
+            {/* Manual de usuario del kiosco: página aparte (public/manual/index.html) */}
+            <Route path="/manual" element={<StaticPage href="/manual/index.html" />} />
             {/* App dedicada de la TV box (sin login; ajustes con PIN en el equipo) */}
             <Route path="/box" element={<KioskBox />} />
             <Route path="/box/ajustes" element={<KioskBoxSettings />} />
