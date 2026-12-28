@@ -125,8 +125,8 @@ export default function PrinterSection() {
             className={`w-full text-left rounded-2xl px-6 py-4 text-lg focus:outline-none focus:ring-4 focus:ring-[#00d4ff] ${printer?.usb === u.usb ? 'bg-gradient-to-r from-[#ff2e93] to-[#7b2ff7]' : 'bg-white/10 hover:bg-white/20'}`}>
             {u.name}
             <span className="block text-sm text-white/60">
-              {u.ippUsb ? 'Compatible por cable (IPP por USB)'
-                : u.escpr ? 'Compatible por cable (Epson, idioma ESC/P-R)'
+              {u.escpr ? 'Compatible por cable (Epson, idioma ESC/P-R)'
+                : u.ippUsb ? 'Compatible por cable (IPP por USB)'
                 : `Sin IPP por USB (protocolos ${u.protocols.join(', ')}): por cable no es compatible`}
             </span>
           </button>
