@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual del Kiosco EventPix</title>
+<meta name="description" content="Manual de usuario del Kiosco EventPix: armado, ajustes, impresora, eventos sin internet y solución de problemas.">
+<meta property="og:title" content="Manual del Kiosco EventPix">
+<meta property="og:description" content="Cómo armar, configurar y usar el kiosco de fotos EventPix, paso a paso.">
+<meta property="og:image" content="https://event-pix.com.ar/manual/img/inicio.jpg">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0a24);--soft:light-dark(#f5f2fe,#171036);--line:light-dark(#e3dcfa,#2a2152);
+--ink:light-dark(#1b1236,#f2eeff);--mut:light-dark(#5d5480,#b7afd6);
+--mag:light-dark(#d1126f,#ff4fa3);--vio:light-dark(#6a2ee0,#a98bff);--cy:light-dark(#0a7f9e,#33dcff);
+--band:#160d3a;--warn:light-dark(#8a4b00,#ffc46b);--warnbg:light-dark(#fff4e2,#2b1e08)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Poppins,system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+a{color:var(--vio)}
+h1,h2,h3{line-height:1.12;margin:0 0 .5em;font-weight:800}
+h2{font-size:clamp(28px,4.2vw,40px)}
+h3{font-size:20px;font-weight:700;margin-top:1.4em}
+p{margin:0 0 1em}
+.w{max-width:1180px;margin:0 auto;padding:0 20px}
+.scroll{overflow-x:auto}
+
+/* Portada */
+.hero{background:var(--band);color:#f4f0ff}
+.hero .w{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:center;padding-top:56px;padding-bottom:56px}
+.hero h1{font-size:clamp(36px,5.6vw,56px);color:#fff}
+.hero .lead{font-size:19px;color:#d9d1ff;max-width:34em}
+.keys{display:grid;gap:12px;margin-top:28px}
+.key{display:flex;gap:14px;align-items:flex-start;background:#22164f;border-radius:16px;padding:14px 16px}
+.key b{color:#fff}
+.key span{color:#cfc6f5}
+.key .n{flex:none;width:34px;height:34px;border-radius:50%;background:#ff2e93;color:#fff;font-weight:800;display:grid;place-items:center}
+.hero figure{margin:0;justify-self:center}
+.hero figure img{width:min(330px,72vw);border-radius:28px;border:6px solid #2b1d63;display:block}
+
+/* Navegación */
+nav.toc{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav.toc .w{display:flex;gap:6px;padding-top:10px;padding-bottom:10px;overflow-x:auto}
+nav.toc a{flex:none;text-decoration:none;color:var(--ink);font-weight:600;font-size:14px;padding:8px 13px;border-radius:999px;background:var(--soft)}
+nav.toc a:hover,nav.toc a:focus-visible{background:var(--vio);color:#fff;outline:none}
+@media(max-width:900px){nav.toc{position:static}}
+
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+section.alt{background:var(--soft)}
+.intro{font-size:18px;color:var(--mut);max-width:44em}
+
+/* Bloques */
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:20px}
+section.alt .card{background:var(--bg)}
+.card h3{margin-top:0}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;background:var(--soft);color:var(--vio);margin-bottom:8px}
+.tag.ia{color:var(--mag)}
+ul,ol{padding-left:1.25em;margin:0 0 1em}
+li{margin:.3em 0}
+.note{border-left:4px solid var(--cy);background:var(--soft);padding:12px 16px;border-radius:0 12px 12px 0;margin:1em 0}
+section.alt .note{background:var(--bg)}
+.warn{border-left:4px solid #f59e0b;background:var(--warnbg);color:var(--ink);padding:12px 16px;border-radius:0 12px 12px 0;margin:1em 0}
+.warn b{color:var(--warn)}
+kbd{font:600 14px Poppins,sans-serif;background:var(--soft);border:1px solid var(--line);border-bottom-width:3px;border-radius:7px;padding:1px 7px}
+.path{font-weight:600;color:var(--vio)}
+
+/* Con captura */
+.shot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:32px;align-items:start;margin:28px 0}
+.shot.left{grid-template-columns:minmax(0,260px) minmax(0,1fr)}
+.shot.left figure{order:-1}
+figure{margin:0}
+figure img{width:100%;max-width:260px;border-radius:20px;border:1px solid var(--line);display:block;box-shadow:0 14px 34px -18px rgba(40,10,90,.55)}
+figcaption{font-size:13px;color:var(--mut);margin-top:8px;max-width:260px}
+@media(max-width:700px){.shot,.shot.left{grid-template-columns:minmax(0,1fr)}.shot figure,.shot.left figure{order:2;justify-self:center}}
+
+/* Pasos */
+.steps{counter-reset:s;list-style:none;padding:0;display:grid;gap:12px}
+.steps>li{counter-increment:s;display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px;align-items:start;margin:0}
+.steps>li::before{content:counter(s);width:40px;height:40px;border-radius:12px;background:var(--vio);color:#fff;font-weight:800;display:grid;place-items:center}
+.steps>li b{display:block}
+
+/* Recorrido del invitado */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:24px 0}
+.flow div{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;position:relative}
+.flow b{display:block;color:var(--mag);font-size:13px}
+.flow span{font-weight:600}
+
+/* Tablas */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td:first-child{font-weight:600}
+
+/* Problemas */
+details{border:1px solid var(--line);border-radius:14px;margin:10px 0;background:var(--bg)}
+summary{cursor:pointer;padding:14px 18px;font-weight:600;list-style:none;display:flex;gap:10px;align-items:center;min-height:44px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";flex:none;width:26px;height:26px;border-radius:8px;background:var(--soft);color:var(--vio);display:grid;place-items:center;font-weight:800}
+details[open] summary::before{content:"–"}
+details>div{padding:0 18px 14px 54px}
+summary:focus-visible{outline:3px solid var(--cy);outline-offset:2px;border-radius:14px}
+
+.check{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+.check li{display:flex;gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0}
+.check li::before{content:"";flex:none;width:22px;height:22px;border:2.5px solid var(--vio);border-radius:6px;margin-top:2px}
+
+footer{background:var(--band);color:#d9d1ff;padding:48px 0}
+footer h2{color:#fff}
+footer .contact{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px}
+footer .contact div{background:#22164f;border-radius:16px;padding:14px 18px}
+footer .contact b{display:block;color:#fff;font-size:20px}
+.small{font-size:13px;color:var(--mut)}
+footer .small{color:#a99ee0}
+
+@media(max-width:820px){.hero .w{grid-template-columns:minmax(0,1fr)}.hero figure{order:2}}
+@media(max-width:600px){body{font-size:16px}section{padding:40px 0}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--mut)}.stack td:empty{display:none}}
+
+@media print{
+:root{color-scheme:light}
+body{font-size:11.5pt;background:#fff;color:#111}
+nav.toc,.noprint{display:none}
+.hero,footer{background:#fff;color:#111}.hero h1,footer h2,.key b,footer .contact b{color:#111}
+.hero .lead,.key span,footer,footer .small{color:#333}.key,footer .contact div{background:#f3f0fb}
+section{padding:18pt 0;break-inside:auto}section.alt{background:#fff}
+.card,figure,details,.steps>li,.flow div,.check li,tr,.intro{break-inside:avoid}
+.shot{display:block}.shot figure{float:right;margin:0 0 10pt 14pt}.shot.left figure{float:left;margin:0 14pt 10pt 0}.shot::after{content:'';display:block;clear:both}
+h2,h3{break-after:avoid}#ajustes,#impresora,#problemas{break-before:page}footer{break-inside:avoid}h2+.intro,h3+ul,h3+ol,h3+p{break-before:avoid}
+figure img{max-width:5.2cm;box-shadow:none}.hero figure img{width:5.5cm;border-width:2px}
+details>div{display:block}h2{break-after:avoid}
+}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="hero">
+  <div class="w">
+    <div>
+      <h1>Manual del Kiosco EventPix</h1>
+      <p class="lead">Todo para armar el equipo, dejarlo listo y atender un evento sin saber nada de técnica. Cada paso muestra la pantalla tal como la vas a ver.</p>
+      <div class="keys">
+        <div class="key"><div class="n">1</div><div><b>La clave de Ajustes viene en 1234.</b> <span>Cambiala el primer día en Ajustes → Equipo, así ningún invitado entra a tocar la configuración.</span></div></div>
+        <div class="key"><div class="n">2</div><div><b>Imprimí siempre por cable USB.</b> <span>Es lo más rápido y estable. El Wi-Fi queda como plan B.</span></div></div>
+        <div class="key"><div class="n">3</div><div><b>Antes de cada evento, una foto de prueba completa.</b> <span>Sacala, imprimila y escaneá el QR: si eso anda, anda todo.</span></div></div>
+      </div>
+    </div>
+    <figure><img src="img/inicio.jpg" alt="Pantalla de inicio del kiosco con los botones Fotos, Fotos IA, Galería e Ingreso VIP"></figure>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Secciones">
+  <div class="w">
+    <a href="#equipo">El equipo</a>
+    <a href="#armado">Armado</a>
+    <a href="#inicio">Pantalla de inicio</a>
+    <a href="#antes">Antes del evento</a>
+    <a href="#invitado">El invitado</a>
+    <a href="#experiencias">Experiencias</a>
+    <a href="#ajustes">Ajustes</a>
+    <a href="#impresora">Impresora</a>
+    <a href="#sin-internet">Sin internet</a>
+    <a href="#accesorios">Accesorios</a>
+    <a href="#fotos">Fotos</a>
+    <a href="#actualizar">Actualizar</a>
+    <a href="#problemas">Problemas</a>
+    <a href="#soporte">Soporte</a>
+  </div>
+</nav>
+
+<main>
+
+<section id="equipo">
+  <div class="w">
+    <h2>El equipo y qué hace cada parte</h2>
+    <p class="intro">El corazón es una TV box con la app EventPix Kiosco. El resto se enchufa a ella. Según el paquete que compraste, algunas partes las ponés vos (por ejemplo, tu propia tele).</p>
+    <div class="cols">
+      <div class="card"><span class="tag">Siempre</span><h3>TV box (Kiosco Box)</h3><p>Una cajita Android (Tanix) con la app ya instalada. Va conectada a la tele por HDMI y a la corriente. Es la que saca, arma, imprime y guarda las fotos.</p></div>
+      <div class="card"><span class="tag">Siempre</span><h3>Tele</h3><p>Cualquier tele con HDMI. Puede ir acostada o parada (vertical): la app se adapta. Es la pantalla donde el invitado se ve y elige.</p></div>
+      <div class="card"><span class="tag">Siempre</span><h3>Cámara web USB</h3><p>Va arriba de la tele, mirando al invitado. Conviene a la altura de los ojos de una persona parada.</p></div>
+      <div class="card"><span class="tag">Opcional</span><h3>Marco táctil</h3><p>Un marco que se pone delante de la tele y la vuelve táctil. Se enchufa por USB. Sin marco, se maneja con el control remoto, una tablet o gestos.</p></div>
+      <div class="card"><span class="tag">Opcional</span><h3>Impresora Epson</h3><p>Por ejemplo una L1250 o L1350, con papel fotográfico de 10×15 cm. Se enchufa por USB a la TV box.</p></div>
+      <div class="card"><span class="tag">Opcional</span><h3>Hub USB con fuente</h3><p>La TV box tiene pocos puertos. Un hub con su propio cargador alimenta bien cámara, impresora y marco a la vez.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="armado" class="alt">
+  <div class="w">
+    <h2>Armado y primer encendido</h2>
+    <p class="intro">Se hace una sola vez. Después, el equipo se prende y queda listo solo.</p>
+    <div class="shot">
+      <div>
+        <ol class="steps">
+          <li><div><b>Conectá todo con el equipo apagado.</b>HDMI de la TV box a la tele. Cámara, impresora y marco táctil al hub USB, y el hub a la TV box.</div></li>
+          <li><div><b>Prendé la tele y la TV box.</b>En la tele elegí la entrada HDMI donde está la cajita. La app EventPix Kiosco se abre.</div></li>
+          <li><div><b>Conectá a internet.</b>Si aparece "Configurar WiFi", tocalo, elegí tu red y escribí la clave.</div></li>
+          <li><div><b>Pasale el código al proveedor.</b>La pantalla muestra un código de 6 letras y números (como el de la imagen). Mandaselo a EventPix: lo carga en su panel y en un minuto el equipo pasa solo a la pantalla de inicio.</div></li>
+          <li><div><b>Hacé que arranque solo.</b>Entrá a <span class="path">Ajustes → Equipo → Arranque automático</span> y tocá "Usar como pantalla de inicio". En la lista elegí <b style="display:inline">EventPix Kiosco</b> y, si pregunta, "Siempre". Así, si se corta la luz, el kiosco vuelve a aparecer solo.</div></li>
+          <li><div><b>Cambiá la clave de Ajustes.</b>En <span class="path">Ajustes → Equipo → Clave de ajustes</span> poné una de 4 a 8 números que solo sepas vos.</div></li>
+        </ol>
+        <div class="note">Si la tele está colgada en vertical y el texto se ve de costado, corregilo en <span class="path">Ajustes → Equipo → Orientación de la pantalla</span>. Si la cámara también está girada: <span class="path">Ajustes → Cámara → Rotación</span>.</div>
+      </div>
+      <figure><img src="img/codigo.jpg" alt="Pantalla con el código del equipo para vincularlo"><figcaption>Equipo sin vincular: muestra su código.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="inicio">
+  <div class="w">
+    <h2>La pantalla de inicio</h2>
+    <div class="shot left">
+      <figure><img src="img/inicio.jpg" alt="Pantalla de inicio"><figcaption>Capturas con datos de ejemplo ("15 de Sofi").</figcaption></figure>
+      <div>
+        <p class="intro">Es lo que queda en la tele entre evento y evento. Desde acá el invitado entra a sacarse fotos y vos entrás a Ajustes.</p>
+        <table class="stack">
+          <thead><tr><th>Qué ves</th><th>Para qué sirve</th></tr></thead>
+          <tbody>
+            <tr><td>Fotos</td><td>Selfie con marco y, si la activás, Portada Fashion. No usa internet ni créditos.</td></tr>
+            <tr><td>Fotos IA</td><td>Retratos, caricaturas, figuritas y portadas hechas con inteligencia artificial. Necesita internet y créditos.</td></tr>
+            <tr><td>Galería</td><td>Todas las fotos del evento, para que los invitados las miren.</td></tr>
+            <tr><td>Ingreso VIP</td><td>El invitado escribe su nombre y ve en qué mesa está.</td></tr>
+            <tr><td>Nombre arriba</td><td>El nombre del equipo y del evento.</td></tr>
+            <tr><td>Íconos de WiFi y Bluetooth</td><td>Si hay internet y si el disparador o la tablet están conectados.</td></tr>
+            <tr><td>Engranaje ⚙</td><td>Entra a Ajustes. Pide la clave.</td></tr>
+          </tbody>
+        </table>
+        <p class="small" style="margin-top:12px">Galería e Ingreso VIP solo aparecen si los activás. Las experiencias apagadas tampoco se muestran.</p>
+      </div>
+    </div>
+    <div class="shot">
+      <div>
+        <h3>Entrar a Ajustes</h3>
+        <ol class="steps">
+          <li><div><b>Tocá el engranaje ⚙.</b>Arriba a la derecha.</div></li>
+          <li><div><b>Escribí la clave y tocá OK.</b>La de fábrica es 1234. Con el control remoto también se puede: números y OK.</div></li>
+          <li><div><b>Elegí la sección.</b>Todo lo que cambies se guarda al instante. "Volver" te lleva al inicio.</div></li>
+        </ol>
+      </div>
+      <figure><img src="img/pin.jpg" alt="Teclado para escribir la clave de ajustes"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="antes" class="alt">
+  <div class="w">
+    <h2>Antes de cada evento: la lista</h2>
+    <p class="intro">Diez minutos de prueba en el salón te ahorran un mal rato con invitados esperando.</p>
+    <ul class="check">
+      <li><div><b>Nombre del evento.</b> <span class="path">Ajustes → Pantalla de inicio</span>. Sale en la bienvenida y en el marco, y es la carpeta donde se guardan las fotos.</div></li>
+      <li><div><b>Experiencias del evento.</b> <span class="path">Ajustes → Experiencias y marco</span>: dejá prendidas solo las que vas a ofrecer.</div></li>
+      <li><div><b>Marco.</b> En la misma sección: el marco de vidrio con el nombre o un marco propio (PNG).</div></li>
+      <li><div><b>Cámara encuadrada.</b> <span class="path">Ajustes → Cámara</span>: que se vea el grupo entero y bien iluminado.</div></li>
+      <li><div><b>Impresora con papel y tinta.</b> <span class="path">Ajustes → Impresora → Imprimir prueba</span>.</div></li>
+      <li><div><b>Internet o modo sin conexión.</b> Sin buena señal, activá el modo sin conexión (ver más abajo).</div></li>
+      <li><div><b>Créditos de IA.</b> <span class="path">Ajustes → Equipo → Créditos de IA</span>. Cada foto con IA usa 1.</div></li>
+      <li><div><b>App al día.</b> <span class="path">Ajustes → Equipo → Actualización</span>, con internet, un día antes.</div></li>
+      <li><div><b>Prueba completa.</b> Sacate una foto, imprimila y escaneá el QR con tu celular.</div></li>
+      <li><div><b>Espacio libre.</b> <span class="path">Ajustes → Fotos y respaldo</span>: si la barra pasa el 80 %, pasá las fotos viejas a una compu y borralas.</div></li>
+    </ul>
+  </div>
+</section>
+
+<section id="invitado">
+  <div class="w">
+    <h2>Cómo lo usa el invitado</h2>
+    <p class="intro">El invitado no necesita ayuda: cada pantalla dice qué hacer. Así es el recorrido de una foto.</p>
+    <div class="flow">
+      <div><b>1</b><span>Toca la pantalla</span> (o muestra la mano ✋)</div>
+      <div><b>2</b><span>Elige la experiencia</span> y, en IA, el estilo</div>
+      <div><b>3</b><span>"Mirá a la cámara"</span> y se acomoda</div>
+      <div><b>4</b><span>Cuenta regresiva</span> y flash de la pantalla</div>
+      <div><b>5</b><span>Ve su foto</span>: "Repetir" o "¡Me gusta!"</div>
+      <div><b>6</b><span>Juego de 1 minuto</span> mientras la IA trabaja</div>
+      <div><b>7</b><span>Resultado</span>: QR, Imprimir o Terminar</div>
+    </div>
+    <div class="cols">
+      <figure><img src="img/bienvenida.jpg" alt="Pantalla de bienvenida con Tocá para empezar"><figcaption>Bienvenida. Con el nombre del evento y "Tocá para empezar".</figcaption></figure>
+      <figure><img src="img/modos.jpg" alt="Elección de experiencia con IA"><figcaption>Fotos IA: el invitado elige qué quiere.</figcaption></figure>
+      <figure><img src="img/camara.jpg" alt="Elección entre Selfie Grupal y Portada Fashion"><figcaption>Fotos: Selfie Grupal o Portada Fashion.</figcaption></figure>
+    </div>
+    <h3>En la pantalla final</h3>
+    <ul>
+      <li><b>QR:</b> lo escanea con el celular y baja su foto o la comparte por WhatsApp o Instagram. Necesita internet.</li>
+      <li><b>Imprimir:</b> manda la foto a la impresora. Si activaste "Imprimir automáticamente", sale sola.</li>
+      <li><b>Terminar:</b> vuelve a la bienvenida para el siguiente. Si nadie toca nada, vuelve solo después del tiempo que elijas.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="experiencias" class="alt">
+  <div class="w">
+    <h2>Las experiencias</h2>
+    <p class="intro">Se prenden y apagan en <span class="path">Ajustes → Experiencias y marco</span>. Las clásicas funcionan sin internet y no gastan créditos. Las de IA necesitan internet y usan 1 crédito por foto.</p>
+    <div class="cols">
+      <div class="card"><span class="tag">Clásica</span><h3>Selfie Grupal</h3><p>La foto con amigos o familia, con el marco del evento. Puede ser una sola foto o varias por toma, en tira doble o con fondo quitado.</p></div>
+      <div class="card"><span class="tag">Clásica</span><h3>Portada Fashion</h3><p>El invitado es la tapa de una revista: su foto real, su nombre y titulares de la fiesta que escribís vos.</p></div>
+      <div class="card"><span class="tag ia">Con IA</span><h3>Retrato Mágico</h3><p>Elige un estilo (realeza, pirata, vikingo y los que cargue tu proveedor) y la IA lo transforma, manteniendo su cara.</p></div>
+      <div class="card"><span class="tag ia">Con IA</span><h3>Portada Fashion IA</h3><p>La IA lo viste de modelo y sale en la tapa de revista con su nombre.</p></div>
+      <div class="card"><span class="tag ia">Con IA</span><h3>Caricatura</h3><p>Caricatura en 3D del invitado festejando con la camiseta argentina.</p></div>
+      <div class="card"><span class="tag ia">Con IA</span><h3>Figurita Mundial 2026</h3><p>Su figurita del álbum con su cara, país, posición y datos.</p></div>
+    </div>
+    <div class="note">Sin créditos, las experiencias con IA le avisan al invitado y las clásicas siguen funcionando. Los créditos los cargás pidiéndoselos a tu proveedor con el código del equipo: en <span class="path">Ajustes → Equipo → Créditos de IA</span> hay un QR para pedirlos por WhatsApp.</div>
+  </div>
+</section>
+
+<section id="ajustes">
+  <div class="w">
+    <h2>Ajustes, sección por sección</h2>
+    <p class="intro">Lo que vas a usar seguido, en el orden en que aparece en el menú. Lo que no se nombra acá podés dejarlo como viene.</p>
+
+    <div class="shot">
+      <div>
+        <h3>Pantalla de inicio</h3>
+        <ul>
+          <li><b>Nombre del evento:</b> el dato más importante. Sale en la bienvenida y en los marcos, y es la carpeta de las fotos.</li>
+          <li><b>Color del nombre, texto para invitar a tocar y subtítulo.</b></li>
+          <li><b>Animación de fondo:</b> "Lluvia de fotos" usa las fotos que se van sacando en el evento.</li>
+          <li><b>Protector de pantalla:</b> si nadie toca nada por un rato, aparece el logo animado. Se cierra con cualquier toque.</li>
+        </ul>
+        <h3>Fondos animados</h3>
+        <p>Cada pantalla puede tener su propia animación. Podés usar las incluidas o subir tus videos.</p>
+      </div>
+      <figure><img src="img/aj-inicio.jpg" alt="Ajustes de la pantalla de inicio"></figure>
+    </div>
+
+    <div class="shot left">
+      <figure><img src="img/aj-camara.jpg" alt="Ajustes de la cámara"></figure>
+      <div>
+        <h3>Cámara</h3>
+        <ul>
+          <li><b>Buscar cámaras:</b> la primera vez Android pide permiso: tocá "Aceptar".</li>
+          <li><b>Modo espejo:</b> el invitado se ve como en un espejo.</li>
+          <li><b>Calidad de imagen y enfoque:</b> si la cámara "busca" foco con poca luz, poné enfoque fijo.</li>
+          <li><b>Rotación:</b> si la cámara está montada de costado.</li>
+          <li><b>Cuenta regresiva:</b> 3, 5 o 10 segundos.</li>
+          <li><b>Flash con la pantalla:</b> la pantalla se pone blanca un instante e ilumina la cara.</li>
+          <li><b>Disparador Bluetooth</b> y <b>Modo gestos:</b> ver <a href="#accesorios">Accesorios</a>.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="shot">
+      <div>
+        <h3>Experiencias y marco</h3>
+        <ul>
+          <li><b>Experiencias:</b> prendé solo las del evento.</li>
+          <li><b>Juego de 1 minuto antes de la foto:</b> tateti, memotest, trivia y otros. En Fotos IA siempre hay juego mientras se arma la foto.</li>
+          <li><b>Trivia de la fiesta:</b> cargá preguntas sobre los novios o la quinceañera.</li>
+          <li><b>Marco Liquid Glass:</b> el borde es la misma foto, como vidrio esmerilado, con el nombre del evento.</li>
+          <li><b>Otros marcos:</b> subí tu PNG con el centro transparente.</li>
+          <li><b>El invitado elige el marco:</b> ve su foto con cada marco y elige.</li>
+          <li><b>Diseño de la foto:</b> fotos por toma, hoja vertical u horizontal, tira doble, quitar fondo y pedir el nombre del invitado.</li>
+        </ul>
+        <h3>Filtros de color</h3>
+        <p>El invitado cambia de filtro con las flechas antes de la foto (blanco y negro, vintage, glam…). No usan internet.</p>
+      </div>
+      <figure><img src="img/aj-experiencias.jpg" alt="Ajustes de experiencias"></figure>
+    </div>
+
+    <div class="shot left">
+      <figure><img src="img/aj-resultado.jpg" alt="Ajustes del resultado"></figure>
+      <div>
+        <h3>Resultado y tiempos</h3>
+        <ul>
+          <li><b>QR para descargar la foto.</b></li>
+          <li><b>Botón Imprimir:</b> el invitado decide si la imprime.</li>
+          <li><b>Imprimir automáticamente:</b> cada foto sale sola. Ojo con el gasto de papel en eventos grandes.</li>
+          <li><b>Volver solo al inicio:</b> cuánto espera la pantalla final antes de volver a la bienvenida.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="shot">
+      <div>
+        <h3>Fotos y respaldo</h3>
+        <ul>
+          <li><b>Modo sin conexión:</b> ver <a href="#sin-internet">Sin internet</a>.</li>
+          <li><b>Respaldo en el equipo:</b> cada foto se guarda en la TV box (la original y la final con marco), en la carpeta del evento.</li>
+          <li><b>Permitir repetir la foto</b> y <b>Galería</b> en la bienvenida o en el inicio.</li>
+          <li><b>Almacenamiento:</b> cuánto espacio queda. Conviene liberar cuando pasa el 80 %.</li>
+        </ul>
+      </div>
+      <figure><img src="img/aj-fotos.jpg" alt="Ajustes de fotos y respaldo"></figure>
+    </div>
+
+    <div class="shot left">
+      <figure><img src="img/aj-compartir.jpg" alt="Ajustes de compartir y nube"></figure>
+      <div>
+        <h3>Compartir y nube</h3>
+        <ul>
+          <li><b>QR para el invitado:</b> lleva a una página con su foto para bajarla o compartirla.</li>
+          <li><b>Respaldo en Google Drive:</b> cada foto se sube a una carpeta de Drive, con una subcarpeta por evento. Sin internet quedan en cola y se suben solas cuando vuelve la señal.</li>
+        </ul>
+        <p class="small">La conexión con Drive la deja configurada tu proveedor.</p>
+      </div>
+    </div>
+
+    <div class="shot">
+      <div>
+        <h3>Ingreso VIP</h3>
+        <ul>
+          <li><b>Mostrar Ingreso VIP en el inicio:</b> aparece el botón dorado.</li>
+          <li><b>Invitados:</b> cargá un Excel con las columnas Mesa, Nombre y Apellido. Hay una plantilla para bajar con el QR.</li>
+          <li>El invitado escribe 3 letras de su nombre y ve su mesa. Funciona sin internet.</li>
+          <li>Podés poner título, subtítulo y la hora de ingreso de la trasnoche.</li>
+        </ul>
+      </div>
+      <figure><img src="img/aj-vip.jpg" alt="Ajustes de Ingreso VIP"></figure>
+    </div>
+
+    <div class="shot left">
+      <figure><img src="img/aj-equipo.jpg" alt="Ajustes del equipo"></figure>
+      <div>
+        <h3>Equipo</h3>
+        <ul>
+          <li><b>Créditos de IA:</b> cuántos te quedan y cómo pedir más.</li>
+          <li><b>Este equipo:</b> código y nombre (para reconocerlo, por ejemplo "Salón Los Robles").</li>
+          <li><b>Clave de ajustes:</b> cambiala de la 1234 de fábrica.</li>
+          <li><b>Internet (WiFi) y Bluetooth:</b> se configuran acá mismo, sin salir de la app.</li>
+          <li><b>Actualización</b> y <b>Arranque automático.</b></li>
+          <li><b>Marco táctil:</b> calibrar si el toque cae corrido.</li>
+          <li><b>Modo liviano:</b> si el equipo anda lento.</li>
+          <li><b>Diagnóstico:</b> datos para mandarle al soporte si algo falla.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="impresora" class="alt">
+  <div class="w">
+    <h2>La impresora</h2>
+    <p class="intro">Por cable USB la foto sale en menos de dos minutos y se pueden mandar varias seguidas: quedan en cola. Por Wi-Fi tarda bastante más y se corta con facilidad.</p>
+    <div class="shot">
+      <div>
+        <h3>Conectarla por cable (recomendado)</h3>
+        <ol class="steps">
+          <li><div><b>Enchufá la impresora al hub USB</b> (mejor si el hub tiene su propio cargador) y prendela.</div></li>
+          <li><div><b>Entrá a <span class="path">Ajustes → Impresora</span></b> y tocá "Buscar impresora USB".</div></li>
+          <li><div><b>Tocá tu impresora en la lista.</b>Debajo tiene que decir "Compatible por cable". La primera vez Android pide permiso: aceptalo.</div></li>
+          <li><div><b>Elegí el papel</b> (ver abajo) y tocá "Imprimir prueba".</div></li>
+        </ol>
+        <h3>Papel y calidad</h3>
+        <table class="stack">
+          <thead><tr><th>Opción</th><th>Recomendado</th><th>Por qué</th></tr></thead>
+          <tbody>
+            <tr><td>Tamaño</td><td>10×15 cm</td><td>El de las fotos de siempre. También hay 13×18, A4 y Carta.</td></tr>
+            <tr><td>Tipo de papel</td><td>Fotográfico brillante</td><td>Tiene que coincidir con el papel que pusiste.</td></tr>
+            <tr><td>Calidad</td><td>Rápida</td><td>En la L1250 ya sale con calidad de foto y es la más ágil.</td></tr>
+            <tr><td>Sin bordes</td><td>Según el marco</td><td>Sin bordes ocupa toda la hoja pero recorta un poco los costados. Con bordes queda un filete blanco y el marco sale entero.</td></tr>
+            <tr><td>Copias por foto</td><td>1</td><td>Subilo si cada invitado se lleva dos (por ejemplo, con tira doble).</td></tr>
+          </tbody>
+        </table>
+        <p class="small" style="margin-top:10px">Tiempos medidos con una Epson L1250 por cable, papel fotográfico brillante y calidad rápida: alrededor de 1 min 50 s por foto con bordes y 2 min 15 s sin bordes.</p>
+      </div>
+      <figure><img src="img/aj-impresora.jpg" alt="Ajustes de la impresora"></figure>
+    </div>
+    <h3>Si no podés usar cable: Wi-Fi Direct</h3>
+    <p>La impresora arma su propia red (se llama DIRECT-…-EPSON-…). El nombre y la clave están en la hoja de estado de red, que se imprime desde los botones de la impresora (mirá su manual). Cargalos en <span class="path">Ajustes → Impresora → Conectar por Wi-Fi Direct</span>.</p>
+    <div class="warn"><b>Importante:</b> no mandes muchas fotos juntas a una impresora por Wi-Fi: se puede colgar y sacar hojas en blanco. Para eventos, siempre cable.</div>
+  </div>
+</section>
+
+<section id="sin-internet">
+  <div class="w">
+    <h2>Eventos sin internet</h2>
+    <p class="intro">Muchos salones no tienen buena señal. El kiosco sigue funcionando: saca la foto, pone el marco, la imprime y la guarda.</p>
+    <div class="cols">
+      <div class="card"><h3>Activarlo</h3><p><span class="path">Ajustes → Fotos y respaldo → Trabajar sin conexión</span>. En el inicio aparece "Sin conexión".</p></div>
+      <div class="card"><h3>Qué sigue andando</h3><ul><li>Fotos, Portada Fashion, marcos y filtros</li><li>Impresión por cable</li><li>Ingreso VIP</li><li>Galería y respaldo en el equipo</li></ul></div>
+      <div class="card"><h3>Qué se apaga</h3><ul><li>Fotos IA</li><li>El QR para descargar</li><li>La subida a Drive (se hace sola cuando vuelve internet)</li></ul></div>
+    </div>
+    <div class="note">Con un celular podés compartir internet a la TV box (hotspot) y así ofrecer IA y QR igual. Conectalo en <span class="path">Ajustes → Equipo → Internet (WiFi)</span>.</div>
+  </div>
+</section>
+
+<section id="accesorios" class="alt">
+  <div class="w">
+    <h2>Otras formas de manejar el kiosco</h2>
+    <p class="intro">Sirven si la tele no es táctil, si el grupo está lejos o para darle un toque distinto.</p>
+    <div class="cols">
+      <div class="card">
+        <h3>Disparador Bluetooth</h3>
+        <p>El botoncito "selfie remote". Vinculalo en <span class="path">Ajustes → Equipo → Bluetooth</span> y activá <span class="path">Ajustes → Cámara → Disparador Bluetooth</span>. El grupo saca la foto a distancia: la cuenta regresiva arranca con el botón.</p>
+      </div>
+      <div class="card">
+        <h3>Modo gestos</h3>
+        <p><span class="path">Ajustes → Cámara → Modo gestos</span>. Se sostiene la seña un segundo frente a la cámara:</p>
+        <ul><li>✋ empieza y saca la foto</li><li>☝️ repite y 👍 acepta la foto</li><li>Al final, ✋ imprime y 👍 termina</li></ul>
+        <p class="small">La pantalla táctil sigue andando. Si el equipo se pone lento, sumá el modo liviano.</p>
+      </div>
+      <div class="card">
+        <h3>Tablet de control</h3>
+        <p>Una tablet al costado con la app EventPix Control maneja la pantalla por Bluetooth, sin internet. Activalo en <span class="path">Ajustes → Equipo → Control con tablet</span>. Ideal para teles sin marco táctil.</p>
+      </div>
+      <div class="card">
+        <h3>Control remoto de la TV box</h3>
+        <p>Las flechas recorren los botones y OK los toca. Sirve para todo, incluso para entrar a Ajustes.</p>
+      </div>
+      <div class="card">
+        <h3>Candado</h3>
+        <p>Dentro de una experiencia, el candado de arriba la deja fija: el invitado no puede volver al inicio. Se abre con la clave de Ajustes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="fotos">
+  <div class="w">
+    <h2>Dónde quedan las fotos</h2>
+    <div class="cols">
+      <div class="card"><h3>En la TV box</h3><p>En la galería del equipo, carpeta <b>Imágenes / EventPix / nombre del evento</b>. Se guarda la foto final con marco y la original de la cámara. No se borran aunque actualices la app.</p></div>
+      <div class="card"><h3>En Google Drive</h3><p>Si tu proveedor lo dejó configurado, se suben solas a una carpeta por evento. Sin internet esperan en cola.</p></div>
+      <div class="card"><h3>En el celular del invitado</h3><p>Con el QR de la pantalla final. La página le deja bajar la foto o mandarla por WhatsApp e Instagram.</p></div>
+    </div>
+    <div class="note">Cambiá el nombre del evento antes de cada fiesta: así las fotos de cada una quedan en su propia carpeta y no se mezclan.</div>
+  </div>
+</section>
+
+<section id="actualizar" class="alt">
+  <div class="w">
+    <h2>Actualizar la app</h2>
+    <p class="intro">EventPix suma mejoras seguido. La app avisa sola cuando hay una versión nueva.</p>
+    <ol class="steps">
+      <li><div><b>Con internet, entrá a <span class="path">Ajustes → Equipo → Actualización</span>.</b>Si hay una versión nueva, aparece "Actualizar ahora".</div></li>
+      <li><div><b>Tocá "Actualizar ahora" y esperá la barra.</b>La app baja el archivo y comprueba que esté completo y sea el oficial.</div></li>
+      <li><div><b>Tocá "Instalar".</b>La primera vez Android puede pedir "Permitir instalar actualizaciones": activalo y volvé.</div></li>
+    </ol>
+    <p>No se borran las fotos ni los ajustes. No actualices en medio de un evento: hacelo el día anterior.</p>
+  </div>
+</section>
+
+<section id="problemas">
+  <div class="w">
+    <h2>Problemas comunes y cómo resolverlos</h2>
+    <p class="intro">Tocá cada problema para ver la solución.</p>
+
+    <details><summary>Al prender, aparece la pantalla de la TV box y no el kiosco</summary><div>
+      <p>Entrá a <span class="path">Ajustes → Equipo → Arranque automático</span> y tocá "Usar como pantalla de inicio". Elegí EventPix Kiosco y "Siempre". Si el botón "Permitir abrir al prender" aparece, tocalo también.</p>
+      <p>No uses apps "limpiadoras" ni "Forzar detención" sobre EventPix Kiosco: Android la deja dormida hasta que la abras a mano.</p>
+    </div></details>
+
+    <details><summary>La impresora no aparece o no se conecta</summary><div>
+      <ul>
+        <li>Revisá que esté prendida, con el cable bien puesto, y que el hub tenga su cargador enchufado.</li>
+        <li>Desenchufá el USB, esperá 5 segundos, volvé a enchufar y tocá "Buscar impresora USB".</li>
+        <li>Si Android pregunta si la app puede usar la impresora, tocá "Aceptar".</li>
+        <li>Asegurate de tener la última versión de la app (las impresoras nuevas pueden necesitarla).</li>
+      </ul>
+    </div></details>
+
+    <details><summary>Sale una hoja en blanco o la impresora se cuelga</summary><div>
+      <p>Apagá la impresora, esperá 10 segundos y prendela. Revisá papel y tinta y que el tipo de papel elegido sea el que pusiste. Por Wi-Fi pasa más seguido: pasá a cable USB.</p>
+    </div></details>
+
+    <details><summary>La foto impresa sale corrida o recortada</summary><div>
+      <p>Revisá que el tamaño elegido (10×15) sea el del papel y que las guías de la bandeja estén ajustadas. Si el marco sale cortado, apagá "Sin bordes".</p>
+    </div></details>
+
+    <details><summary>No se ve la cámara</summary><div>
+      <p>En <span class="path">Ajustes → Cámara</span> tocá "Buscar cámaras" y aceptá el permiso. Si dice "ocupada" o "desconectada", desenchufala, volvé a enchufarla y probá de nuevo.</p>
+    </div></details>
+
+    <details><summary>Toco un botón y se toca otro (el toque cae corrido)</summary><div>
+      <p>Primero, en el menú de la tele, buscá Imagen → Tamaño y elegí "Ajuste de pantalla", "Just Scan" o "Píxel a píxel". Si sigue corrido, entrá a <span class="path">Ajustes → Equipo → Marco táctil → Calibrar</span>: aparece una cruz en cada esquina y tocás el centro de cada una.</p>
+    </div></details>
+
+    <details><summary>El equipo anda lento o se traba</summary><div>
+      <p>Activá <span class="path">Ajustes → Equipo → Modo liviano</span>: saca efectos visuales y baja un poco la resolución de la cámara. Revisá también el espacio libre y que la TV box tenga aire alrededor (no encerrada).</p>
+    </div></details>
+
+    <details><summary>El equipo se reinicia solo</summary><div>
+      <p>Suele ser la fuente o el calor. Usá el cargador original de la TV box, no la alimentes desde el USB de la tele y dejala ventilada. Si sigue pasando, sacale una foto a <span class="path">Ajustes → Equipo → Diagnóstico</span> y mandala al soporte.</p>
+    </div></details>
+
+    <details><summary>Fotos IA dice que no hay créditos</summary><div>
+      <p>Pedí créditos a tu proveedor con el código del equipo (<span class="path">Ajustes → Equipo → Créditos de IA</span>, ahí hay un QR para WhatsApp). Aparecen en un minuto. Mientras tanto, Fotos sigue funcionando.</p>
+    </div></details>
+
+    <details><summary>El QR no aparece o dice "QR no disponible"</summary><div>
+      <p>El QR necesita internet. Revisá el WiFi en <span class="path">Ajustes → Equipo</span> y tocá "Reintentar". La foto igual quedó guardada en el equipo y se imprime.</p>
+    </div></details>
+
+    <details><summary>Me olvidé la clave de Ajustes</summary><div>
+      <p>Contactá al soporte con el código del equipo.</p>
+    </div></details>
+  </div>
+</section>
+
+</main>
+
+<footer id="soporte">
+  <div class="w">
+    <h2>¿Necesitás ayuda?</h2>
+    <p>Escribinos con el código de tu equipo (está en <b>Ajustes → Equipo</b>) y, si podés, una foto de la pantalla.</p>
+    <div class="contact">
+      <div>WhatsApp<b>3624 547382</b></div>
+      <div>Instagram<b>@tecno_eventos_arg</b></div>
+    </div>
+    <p class="small" style="margin-top:20px">Manual para la app EventPix Kiosco 3.2. Las capturas usan datos de ejemplo.</p>
+  </div>
+</footer>
+
+<script>
+{
+  // Al imprimir o guardar como PDF se abren todas las soluciones
+  const all = () => document.querySelectorAll('details');
+  addEventListener('beforeprint', () => all().forEach(d => { d.dataset.was = d.open ? '1' : ''; d.open = true; }));
+  addEventListener('afterprint', () => all().forEach(d => { d.open = d.dataset.was === '1'; }));
+}
+</script>
+</body>
+</html>
