@@ -1,5 +1,6 @@
 import { getGeneralSettings } from '@/lib/kioskSettings';
 import { eventFolder, listEventPhotos, readStoredPhoto, type SavedPhoto } from '@/lib/kioskStorage';
+import { getCachedDeviceState, getDeviceCode } from '@/lib/kioskDevice';
 
 // Respaldo en Google Drive a través de un Apps Script propio (docs/kiosco-drive-apps-script.gs).
 // Las fotos quedan en una cola en el equipo y se suben cuando hay internet: si el
@@ -39,6 +40,19 @@ export const driveConfig = () => {
     offline: !!s.offline,
   };
 };
+/**
+ * Con el script de EventPix y sin carpeta propia, cada equipo tiene su carpeta
+ * ("Nombre (CÓDIGO)") dentro de "EventPix Kiosco" y adentro una por evento: así
+ * se le comparte al dueño la carpeta de su equipo y ve todos sus eventos. El
+ * script la busca por el código, así que renombrar el equipo no cambia el link.
+ * Con un link de carpeta pegado en el equipo, los eventos van directo ahí.
+ */
+const deviceFolder = () => {
+  const c = driveConfig();
+  if (c.folderId || c.scriptUrl !== DEFAULT_DRIVE_SCRIPT_URL) return undefined;
+  return { code: getDeviceCode(), name: (getCachedDeviceState()?.name || '').trim() };
+};
+
 export const isDriveConfigured = () => {
   const c = driveConfig();
   // Con el script de la app alcanza (carpeta por defecto); con uno propio hace falta la carpeta
@@ -50,7 +64,7 @@ const doneSet = () => new Set(read<string[]>(DONE_KEY, []));
 
 const notify = () => window.dispatchEvent(new Event(DRIVE_EVENT));
 
-interface DriveInfo { folder: string; url?: string; eventFolder?: string; eventUrl?: string }
+interface DriveInfo { folder: string; url?: string; deviceFolder?: string; deviceUrl?: string; eventFolder?: string; eventUrl?: string }
 const LINKS_KEY = 'kiosk_drive_links';
 
 /** Último link conocido de la carpeta del evento en Drive (para el QR del operador). */
@@ -62,7 +76,7 @@ export const getDriveLinks = (): DriveInfo | null => {
 async function post(body: Record<string, unknown>) {
   const { scriptUrl } = driveConfig();
   // text/plain: pedido "simple", sin consulta previa de CORS (Apps Script no la responde)
-  const res = await fetch(scriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const res = await fetch(scriptUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...body, device: deviceFolder() }) });
   const json = await res.json().catch(() => null) as ({ ok?: boolean; error?: string; id?: string } & Partial<DriveInfo>) | null;
   if (!json?.ok) throw new Error(json?.error || `Drive respondió ${res.status}`);
   return json;
@@ -74,7 +88,7 @@ export async function testDrive() {
   if (!isDriveConfigured()) throw new Error('Falta el link de la carpeta');
   const folder = eventFolder();
   const res = await post({ test: true, folderId, folder });
-  const info: DriveInfo = { folder: res.folder || '', url: res.url, eventFolder: res.eventFolder, eventUrl: res.eventUrl };
+  const info: DriveInfo = { folder: res.folder || '', url: res.url, deviceFolder: res.deviceFolder, deviceUrl: res.deviceUrl, eventFolder: res.eventFolder, eventUrl: res.eventUrl };
   write(LINKS_KEY, { ...read<Record<string, DriveInfo>>(LINKS_KEY, {}), [folder]: info });
   notify();
   return info;
