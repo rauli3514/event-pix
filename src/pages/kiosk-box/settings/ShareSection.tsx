@@ -74,7 +74,7 @@ export default function ShareSection() {
         {badLink && <p className="text-amber-300">Ese link no parece de una carpeta de Drive.</p>}
         {DEFAULT_DRIVE_SCRIPT_URL && (
           <p className="text-emerald-300">
-            Esta app ya trae el script de Drive de EventPix. Solo pegá el link de la carpeta (sin carpeta se usa "EventPix Kiosco" en Mi unidad).
+            Esta app ya trae el script de Drive de EventPix. Sin link, las fotos van a "EventPix Kiosco" / carpeta de este equipo / una por evento. Con un link, los eventos van directo a esa carpeta.
           </p>
         )}
         <Field label={DEFAULT_DRIVE_SCRIPT_URL ? 'Otro script de Drive (opcional, termina en /exec)' : 'URL del script de Drive (termina en /exec)'}>
@@ -101,7 +101,7 @@ export default function ShareSection() {
               src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(links.eventUrl)}`} />
             <div className="min-w-0">
               <p className="font-bold text-lg">Carpeta del evento en Drive</p>
-              <p className="text-slate-600">{links.folder} / <b>{links.eventFolder}</b></p>
+              <p className="text-slate-600">{links.folder} / {links.deviceFolder && <>{links.deviceFolder} / </>}<b>{links.eventFolder}</b></p>
               <p className="text-slate-500 text-sm mt-1">Escaneá con el celular para ver las fotos que se van subiendo.</p>
               <p className="text-violet-700 text-sm mt-1 break-all">{links.eventUrl}</p>
             </div>

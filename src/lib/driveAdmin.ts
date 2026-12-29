@@ -8,7 +8,9 @@ import { supabase } from '@/lib/supabase';
 // La versión anterior guardaba la clave en el navegador: se borra.
 try { localStorage.removeItem('eventpix_drive_admin'); } catch { /* sin almacenamiento */ }
 
-export interface DriveFolder { id: string; name: string; url: string; count: number; updated: number }
+/** device: carpeta del equipo que la contiene ('Nombre (CÓDIGO)'), o null si está en la principal */
+export interface DriveFolder { id: string; name: string; url: string; count: number; updated: number; device?: string | null }
+export interface DriveDeviceFolder { id: string; name: string; url: string }
 export interface DrivePhoto { id: string; name: string; size: number; created: number; url: string; thumb: string | null }
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
@@ -24,7 +26,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 export const listDriveFolders = () =>
-  call<{ root: string; rootUrl: string; folders: DriveFolder[] }>({ action: 'folders' });
+  call<{ root: string; rootUrl: string; folders: DriveFolder[]; devices?: DriveDeviceFolder[] }>({ action: 'folders' });
 
 export const listDrivePhotos = (folder: string, offset = 0, limit = 40) =>
   call<{ total: number; photos: DrivePhoto[] }>({ action: 'photos', folder, offset, limit });

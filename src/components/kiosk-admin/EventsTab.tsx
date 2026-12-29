@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { folderNameFor } from '@/lib/kioskStorage';
 import {
   deleteDriveFolder, deleteDrivePhotos, driveDownloadUrl, listDriveFolders, listDrivePhotos,
-  type DriveFolder, type DrivePhoto,
+  type DriveDeviceFolder, type DriveFolder, type DrivePhoto,
 } from '@/lib/driveAdmin';
 import { btnDanger, btnGhost, btnPrimary, card, input } from './ui';
 import type { KioskDeviceRow, KioskEventRow } from './types';
@@ -25,6 +25,7 @@ export default function EventsTab({ events, devices, onChange }: {
 }) {
   const [folders, setFolders] = useState<DriveFolder[] | null>(null);
   const [rootUrl, setRootUrl] = useState('');
+  const [deviceFolders, setDeviceFolders] = useState<DriveDeviceFolder[]>([]);
   const [driveError, setDriveError] = useState<string | null>(null);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [newName, setNewName] = useState('');
@@ -37,6 +38,7 @@ export default function EventsTab({ events, devices, onChange }: {
       const res = await listDriveFolders();
       setFolders(res.folders);
       setRootUrl(res.rootUrl);
+      setDeviceFolders(res.devices ?? []);
       setDriveError(null);
     } catch (e) {
       setDriveError(e instanceof Error ? e.message : String(e));
@@ -90,6 +92,15 @@ export default function EventsTab({ events, devices, onChange }: {
             <button onClick={loadFolders} disabled={loadingFolders} className={btnGhost}><RefreshCw className={`h-4 w-4 ${loadingFolders ? 'animate-spin' : ''}`} /> Actualizar</button>
           </div>
         </div>
+        {/* Carpeta de cada equipo: se le comparte al dueño y ve todos sus eventos */}
+        {deviceFolders.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-slate-400">Carpetas por equipo (para compartir con el dueño):</span>
+            {deviceFolders.map(d => (
+              <a key={d.id} href={d.url} target="_blank" rel="noreferrer" className="rounded-full bg-slate-800 px-3 py-1 text-violet-300 hover:bg-slate-700">{d.name}</a>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
@@ -113,6 +124,7 @@ export default function EventsTab({ events, devices, onChange }: {
                   <p className="text-xs text-slate-400">
                     {r.event?.event_date ? `${new Date(`${r.event.event_date}T12:00`).toLocaleDateString('es-AR')} · ` : ''}
                     {r.folder ? `${r.folder.count} fotos` : 'sin fotos en Drive'}
+                    {r.folder?.device && ` · carpeta de ${r.folder.device}`}
                     {!r.event && ' · solo carpeta'}
                     {onDevices.length > 0 && ` · en ${onDevices.map(d => d.name || d.device_code).join(', ')}`}
                   </p>
